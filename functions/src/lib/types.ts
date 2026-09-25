@@ -42,6 +42,11 @@ export interface ClassTypeDoc {
   requiredCredits: number;
   description: string;
   level: ClassLevel;
+  /** Whether students see the level badge on this class. Absent = shown. */
+  showLevel?: boolean;
+  /** Validated classes a student needs before booking this type; 0 = no requirement.
+   * Absent = legacy rule (the tenant's `minBasicClassesForAdvanced` for advanced types, else none). */
+  minValidatedClasses?: number;
   photoUrl?: string | null;
 }
 

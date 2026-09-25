@@ -1,4 +1,10 @@
-import type { ClassLevel } from "@/lib/types/firestore";
+import type { ClassLevel, ClassTypeDoc } from "@/lib/types/firestore";
+
+/** Validated classes a student needs to book this type. Mirrors the rule in bookClassSession. */
+export function requiredValidatedClasses(classType: ClassTypeDoc | undefined, legacyAdvancedMin: number): number {
+  if (!classType) return 0;
+  return classType.minValidatedClasses ?? (classType.level === "avanzado" ? legacyAdvancedMin : 0);
+}
 
 export const LEVEL_LABELS: Record<ClassLevel, string> = {
   basico: "Básico",

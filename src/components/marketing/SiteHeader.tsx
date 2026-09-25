@@ -44,12 +44,6 @@ export function SiteHeader() {
           <Link href="/login" className="flex h-[42px] items-center px-3.5 text-sm font-semibold text-ink hover:text-brand-700">
             Entrar
           </Link>
-          <Link
-            href="/onboarding"
-            className="flex h-[42px] items-center whitespace-nowrap rounded-full bg-ink px-[18px] text-sm font-semibold text-white hover:bg-black"
-          >
-            Crear mi estudio
-          </Link>
         </div>
       </div>
     </header>

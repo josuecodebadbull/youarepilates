@@ -1,14 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDoc, collection, doc, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 
 import { db, storage } from "@/lib/firebase/client";
 import { optimizeImage } from "@/lib/optimizeImage";
 import { useTenant } from "@/lib/tenant/TenantProvider";
 import { useWeekClassCounts } from "@/lib/admin/data";
-import type { ClassLevel, ClassTypeDoc } from "@/lib/types/firestore";
+import type { ClassLevel, ClassTypeDoc, ScheduleDoc } from "@/lib/types/firestore";
 import { LEVEL_COLORS, LEVEL_LABELS } from "@/lib/classLevel";
 import { chipClass, sheetInputClass } from "@/components/ui/FormField";
 import { Modal } from "@/components/ui/Modal";
@@ -131,12 +142,19 @@ function ClassTypeSheet({
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(classType?.name ?? "");
   const [level, setLevel] = useState<ClassLevel>(classType?.level ?? "basico");
+  const [showLevel, setShowLevel] = useState(classType?.showLevel !== false);
+  const [minValidatedClasses, setMinValidatedClasses] = useState(
+    classType?.minValidatedClasses ??
+      (classType?.level === "avanzado" ? minBasicClasses : 0),
+  );
   const [durationMinutes, setDurationMinutes] = useState(classType?.durationMinutes ?? 50);
   const [requiredCredits, setRequiredCredits] = useState(classType?.requiredCredits ?? 1);
   const [description, setDescription] = useState(classType?.description ?? "");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // null = idle, "confirm" = waiting for the second tap, { blocked } = why it can't be deleted.
+  const [deleteState, setDeleteState] = useState<null | "confirm" | "deleting" | { blocked: string }>(null);
 
   const durationOptions = DURATION_OPTIONS.includes(durationMinutes)
     ? DURATION_OPTIONS
@@ -151,11 +169,48 @@ function ClassTypeSheet({
     });
   }
 
+  /**
+   * Bookings look the class type up to know its credits and level, so a type still used
+   * by upcoming classes can't go away — those classes would become unbookable.
+   */
+  async function handleDelete() {
+    if (!classType) return;
+    if (deleteState !== "confirm") {
+      setDeleteState("deleting");
+      const snap = await getDocs(
+        query(collection(db, "tenants", tenantId, "schedules"), where("classTypeId", "==", classType.id)),
+      );
+      const now = Date.now();
+      const upcoming = snap.docs
+        .map((d) => d.data() as ScheduleDoc)
+        .filter((s) => s.status === "scheduled" && s.endAt.toMillis() > now).length;
+      setDeleteState(
+        upcoming > 0
+          ? {
+              blocked: `Tiene ${upcoming} ${upcoming === 1 ? "clase programada" : "clases programadas"}. Podrás eliminarlo cuando ya no tenga clases próximas.`,
+            }
+          : "confirm",
+      );
+      return;
+    }
+
+    setDeleteState("deleting");
+    try {
+      await deleteDoc(doc(db, "tenants", tenantId, "classTypes", classType.id));
+      // Best effort: nothing points at the photo anymore, so a failed cleanup is harmless.
+      if (classType.photoUrl) await deleteObject(ref(storage, classType.photoUrl)).catch(() => undefined);
+      toast(`${classType.name} eliminado`);
+      onDone();
+    } catch {
+      setDeleteState({ blocked: "No se pudo eliminar. Revisa tu conexión e intenta de nuevo." });
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitting(true);
     try {
-      const data = { name: name.trim(), level, durationMinutes, requiredCredits, description: description.trim() };
+      const data = { name: name.trim(), level, showLevel, minValidatedClasses, durationMinutes, requiredCredits, description: description.trim() };
       const docRef = classType
         ? doc(db, "tenants", tenantId, "classTypes", classType.id)
         : await addDoc(collection(db, "tenants", tenantId, "classTypes"), {
@@ -215,11 +270,36 @@ function ClassTypeSheet({
               </button>
             ))}
           </div>
-          <span className="text-xs leading-[1.45] text-ink-faint">
-            {level === "avanzado"
-              ? `Solo pueden reservar alumnos con ${minBasicClasses} clases básicas validadas (cámbialo en Configuración).`
-              : "Todos los alumnos pueden reservar este nivel."}
-          </span>
+        </div>
+
+        <label className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm font-semibold text-ink">Mostrar nivel a los alumnos</span>
+            <span className="text-xs text-ink-soft">Si lo apagas, la etiqueta de nivel no aparece en la app.</span>
+          </div>
+          <input
+            type="checkbox"
+            checked={showLevel}
+            onChange={(e) => setShowLevel(e.target.checked)}
+            className="h-5 w-5 shrink-0 accent-[#16473F]"
+          />
+        </label>
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm font-semibold text-ink">Clases validadas requeridas</span>
+            <span className="text-xs text-ink-soft">
+              {minValidatedClasses === 0
+                ? "Sin requisito: cualquier alumno puede reservar."
+                : `Solo alumnos con ${minValidatedClasses} clases validadas por un coach pueden reservar.`}
+            </span>
+          </div>
+          <Stepper
+            label="clases"
+            value={minValidatedClasses}
+            onDecrement={() => setMinValidatedClasses((n) => Math.max(0, n - 1))}
+            onIncrement={() => setMinValidatedClasses((n) => Math.min(100, n + 1))}
+          />
         </div>
 
         <div className="flex flex-col gap-2">
@@ -289,6 +369,46 @@ function ClassTypeSheet({
             onChange={(e) => handlePhotoChange(e.target.files?.[0] ?? null)}
           />
         </div>
+
+        {classType && (
+          <div className="flex flex-col gap-2 border-t border-ink/[0.08] pt-4">
+            {typeof deleteState === "object" && deleteState !== null && (
+              <p className="rounded-xl bg-[#FDF3F2] px-3 py-2.5 text-[13px] leading-normal text-[#8F2A20]">
+                {deleteState.blocked}
+              </p>
+            )}
+            {deleteState === "confirm" && (
+              <p className="text-[13px] leading-normal text-ink-soft">
+                Las clases pasadas seguirán en tu historial. Esto no se puede deshacer.
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleteState === "deleting" || (typeof deleteState === "object" && deleteState !== null)}
+                className={`h-11 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 ${
+                  deleteState === "confirm" ? "bg-[#B42318] text-white" : "text-[#B42318] hover:bg-[#FDF3F2]"
+                }`}
+              >
+                {deleteState === "deleting"
+                  ? "Revisando…"
+                  : deleteState === "confirm"
+                    ? "Sí, eliminar definitivamente"
+                    : "Eliminar tipo de clase"}
+              </button>
+              {deleteState === "confirm" && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteState(null)}
+                  className="h-11 rounded-xl px-3 text-sm font-semibold text-ink-soft hover:bg-[#F3F2EE]"
+                >
+                  No
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </form>
     </Modal>
   );

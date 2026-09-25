@@ -129,12 +129,14 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
     }
     const classType = classTypeSnap.data() as ClassTypeDoc;
 
-    if (classType.level === "avanzado") {
+    const minValidated =
+      classType.minValidatedClasses ?? (classType.level === "avanzado" ? tenant.settings.minBasicClassesForAdvanced : 0);
+    if (minValidated > 0) {
       const validated = user?.validatedBasicClasses ?? 0;
-      if (validated < tenant.settings.minBasicClassesForAdvanced) {
+      if (validated < minValidated) {
         const message = isStaffBooking
-          ? `El alumno tiene ${validated} de ${tenant.settings.minBasicClassesForAdvanced} clases básicas validadas para tomar una clase avanzada.`
-          : `Necesitas al menos ${tenant.settings.minBasicClassesForAdvanced} clases básicas validadas por un coach para tomar esta clase.`;
+          ? `El alumno tiene ${validated} de ${minValidated} clases validadas para tomar esta clase.`
+          : `Necesitas al menos ${minValidated} clases validadas por un coach para tomar esta clase.`;
         if (!canOverride) {
           throw isStaffBooking ? overridableError(message) : new HttpsError("failed-precondition", message);
         }

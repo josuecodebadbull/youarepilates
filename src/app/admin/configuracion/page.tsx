@@ -42,7 +42,7 @@ const RULES: {
   {
     key: "minBasicClassesForAdvanced",
     label: "Clases básicas para Avanzado",
-    help: "Clases básicas validadas antes de poder reservar nivel avanzado.",
+    help: "Valor inicial para tipos Avanzado. Cada tipo de clase tiene su propia regla en Tipos de clase.",
     unit: "clases",
     min: 0,
     max: 30,

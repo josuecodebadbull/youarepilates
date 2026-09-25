@@ -116,6 +116,11 @@ export interface ClassTypeDoc {
   requiredCredits: number;
   description: string;
   level: ClassLevel;
+  /** Whether students see the level badge on this class. Absent = shown. */
+  showLevel?: boolean;
+  /** Validated classes a student needs before booking this type; 0 = no requirement.
+   * Absent = legacy rule (the tenant's `minBasicClassesForAdvanced` for advanced types, else none). */
+  minValidatedClasses?: number;
   /** Optional cover photo shown in the catalog. Optimized client-side on upload
    * (see src/lib/optimizeImage.ts). */
   photoUrl?: string | null;

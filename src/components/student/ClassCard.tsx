@@ -7,9 +7,11 @@ interface ClassCardProps {
   classType?: ClassTypeDoc;
   instructor?: InstructorDoc;
   action?: React.ReactNode;
+  /** Set when the class needs validated classes; `met` = the student already has enough. */
+  requirement?: { min: number; met: boolean };
 }
 
-export function ClassCard({ schedule, classType, instructor, action }: ClassCardProps) {
+export function ClassCard({ schedule, classType, instructor, action, requirement }: ClassCardProps) {
   const spotsLeft = Math.max(0, schedule.capacity - schedule.bookedCount);
   const isFull = spotsLeft === 0;
   const startTime = schedule.startAt.toDate().toLocaleTimeString("es-MX", {
@@ -37,7 +39,7 @@ export function ClassCard({ schedule, classType, instructor, action }: ClassCard
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <p className="truncate font-semibold text-gray-900">{classType?.name ?? "Clase"}</p>
-          {classType && (
+          {classType && classType.showLevel !== false && (
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${LEVEL_BADGE_CLASSES[classType.level]}`}
             >
@@ -48,6 +50,11 @@ export function ClassCard({ schedule, classType, instructor, action }: ClassCard
         <p className="mt-0.5 truncate text-sm text-gray-500">
           {startTime}–{endTime} · {instructor?.name ?? "Sin instructor"}
         </p>
+        {requirement && (
+          <p className={`mt-1 text-xs ${requirement.met ? "text-gray-500" : "font-medium text-amber-700"}`}>
+            Requiere {requirement.min} {requirement.min === 1 ? "clase validada" : "clases validadas"}
+          </p>
+        )}
         <div className="mt-2 flex items-center justify-between gap-2">
           <span
             className={`text-xs font-medium ${isFull ? "text-red-600" : "text-gray-500"}`}
