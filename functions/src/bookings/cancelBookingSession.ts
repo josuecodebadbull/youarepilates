@@ -3,7 +3,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { adminDb, Timestamp } from "../lib/admin";
 import { requireRole } from "../lib/authz";
 import type { BookingDoc, ClassTypeDoc, ScheduleDoc, StudentPassDoc, TenantDoc } from "../lib/types";
-import { promoteNextWaitlistEntry } from "../waitlist/promoteWaitlist";
+import { planWaitlistPromotion } from "../waitlist/promoteWaitlist";
 
 interface CancelBookingInput {
   bookingId: string;
@@ -70,39 +70,36 @@ export const cancelBookingSession = onCall<CancelBookingInput>(async (request) =
       hoursUntilClass >= tenant.settings.cancelWindowHours ||
       (forceRefund && claims.role !== "student");
 
-    let creditRefunded = false;
-    if (isOnTime && booking.passUsedId) {
-      const passRef = tenantRef.collection("studentPasses").doc(booking.passUsedId);
-      const passSnap = await tx.get(passRef);
-      if (passSnap.exists) {
-        const pass = passSnap.data() as StudentPassDoc;
-        tx.update(passRef, {
-          remainingCredits: pass.remainingCredits + creditsToRefund,
-          status: "active",
-        });
-        creditRefunded = true;
-      }
-    }
-
-    const newStatus = isOnTime ? "canceled" : "canceled_late";
-    tx.update(bookingRef, { status: newStatus, canceledAt: Timestamp.now() });
+    // ── Remaining reads (Firestore transactions: every read before any write) ──
+    const passRef =
+      isOnTime && booking.passUsedId ? tenantRef.collection("studentPasses").doc(booking.passUsedId) : null;
+    const passSnap = passRef ? await tx.get(passRef) : null;
 
     const takenSpotsAfterCancel =
       booking.spotNumber !== null
         ? (schedule.takenSpots ?? []).filter((s) => s !== booking.spotNumber)
         : (schedule.takenSpots ?? []);
-
-    const scheduleAfterCancel: ScheduleDoc = {
+    const promotion = await planWaitlistPromotion(tx, tenantRef, scheduleRef, {
       ...schedule,
       bookedCount: Math.max(0, schedule.bookedCount - 1),
       takenSpots: takenSpotsAfterCancel,
-    };
+    });
 
-    const final =
-      schedule.waitlistCount > 0
-        ? await promoteNextWaitlistEntry(tx, tenantRef, scheduleRef, scheduleAfterCancel)
-        : { bookedCount: scheduleAfterCancel.bookedCount, waitlistCount: scheduleAfterCancel.waitlistCount };
+    // ── Writes ──
+    let creditRefunded = false;
+    if (passSnap?.exists) {
+      const pass = passSnap.data() as StudentPassDoc;
+      tx.update(passSnap.ref, {
+        remainingCredits: pass.remainingCredits + creditsToRefund,
+        status: "active",
+      });
+      creditRefunded = true;
+    }
 
+    const newStatus = isOnTime ? "canceled" : "canceled_late";
+    tx.update(bookingRef, { status: newStatus, canceledAt: Timestamp.now(), canceledBy: callerId });
+
+    const final = promotion.apply();
     tx.update(scheduleRef, {
       bookedCount: final.bookedCount,
       waitlistCount: final.waitlistCount,

@@ -34,3 +34,12 @@ const adminApp = getAdminApp();
 
 export const adminAuth: Auth = getAuth(adminApp);
 export const adminDb: Firestore = getFirestore(adminApp);
+
+// REST instead of gRPC: on the hosting function a gRPC channel left idle between requests
+// can come back dead ("UNAVAILABLE"/"DEADLINE_EXCEEDED"), which surfaced as a blank
+// "Application error" page. REST opens a fresh HTTP request every time.
+try {
+  adminDb.settings({ preferRest: true });
+} catch {
+  // Already configured (module evaluated twice in dev / hot reload).
+}

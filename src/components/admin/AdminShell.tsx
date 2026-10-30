@@ -6,16 +6,24 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { doc, onSnapshot } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import {
+  Bell,
   CalendarDays,
+  ChartColumn,
+  CircleSlash,
+  CreditCard,
   Ellipsis,
   FilePen,
+  Gift,
   Layers,
   LayoutGrid,
   LogOut,
+  Mail,
   MapPin,
   Package,
   Plus,
+  Scale,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Store,
   UserRound,
@@ -24,19 +32,26 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { auth, db } from "@/lib/firebase/client";
+import { auth, db, functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { TenantProvider } from "@/lib/tenant/TenantProvider";
 import { initials, usePendingIntents } from "@/lib/admin/data";
 import type { TenantDoc, UserRole } from "@/lib/types/firestore";
 import { Modal, ModalStyleProvider } from "@/components/ui/Modal";
+import { ReformerLoader } from "@/components/ui/ReformerLoader";
 import { StudentAppLink } from "@/components/admin/StudentAppLink";
+import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
 import { ToastProvider } from "@/components/admin/Toast";
+import { NotificationBell } from "@/components/admin/NotificationBell";
+import { SubscriptionPanel } from "@/components/admin/SubscriptionPanel";
 
 interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Only the studio owner sees it (money). */
+  ownerOnly?: boolean;
 }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -56,14 +71,20 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/tipos-de-clase", label: "Tipos de clase", icon: Layers },
       { href: "/admin/instructores", label: "Instructores", icon: UserRound },
       { href: "/admin/paquetes", label: "Paquetes", icon: Package },
+      { href: "/admin/recompensas", label: "Recompensas", icon: Gift, ownerOnly: true },
     ],
   },
   {
     title: "Estudio",
     items: [
+      { href: "/admin/finanzas", label: "Finanzas", icon: ChartColumn, ownerOnly: true },
       { href: "/admin/perfil-estudio", label: "Perfil del estudio", icon: Store },
+      { href: "/admin/notificaciones", label: "Notificaciones", icon: Bell, ownerOnly: true },
+      { href: "/admin/correos", label: "Correos", icon: Mail, ownerOnly: true },
       { href: "/admin/responsiva", label: "Responsiva", icon: FilePen },
+      { href: "/admin/legal", label: "Privacidad y términos", icon: Scale, ownerOnly: true },
       { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal },
+      { href: "/admin/suscripcion", label: "Suscripción", icon: CreditCard, ownerOnly: true },
     ],
   },
 ];
@@ -103,6 +124,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
     if (!claims.tenantId) {
       // A superadmin with no tenantId manages the platform, not a single studio.
+      if (claims.role === "superadmin") router.replace("/superadmin");
       return;
     }
 
@@ -113,14 +135,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }, [loading, user, claims, router, pathname]);
 
   if (loading || !user || !claims) {
-    return <div className="p-10 text-sm text-ink-soft">Cargando…</div>;
+    return <ReformerLoader overlay size="lg" label="Cargando" />;
   }
 
   if (!claims.tenantId || !tenant) {
-    return <div className="p-10 text-sm text-ink-soft">Cargando estudio…</div>;
+    return <ReformerLoader overlay size="lg" label="Cargando tu estudio" />;
   }
 
   const userName = user.displayName || user.email || tenant.name;
+  const isSuperAdmin = claims.role === "superadmin";
+
+  if (tenant.subscriptionStatus === "canceled" && !isSuperAdmin) {
+    return <SuspendedScreen tenant={tenant} tenantId={claims.tenantId} isOwner={claims.role === "tenant_owner"} />;
+  }
 
   return (
     <TenantProvider tenantId={claims.tenantId} tenant={tenant}>
@@ -131,6 +158,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             tenant={tenant}
             userName={userName}
             roleLabel={ROLE_LABELS[claims.role]}
+            isOwner={claims.role === "tenant_owner" || isSuperAdmin}
+            isSuperAdmin={isSuperAdmin}
           >
             {children}
           </AdminFrame>
@@ -145,14 +174,19 @@ function AdminFrame({
   tenant,
   userName,
   roleLabel,
+  isOwner,
+  isSuperAdmin,
   children,
 }: {
   tenantId: string;
   tenant: TenantDoc;
   userName: string;
   roleLabel: string;
+  isOwner: boolean;
+  isSuperAdmin: boolean;
   children: ReactNode;
 }) {
+  const navGroups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.ownerOnly || isOwner) }));
   const pathname = usePathname();
   const { intents } = usePendingIntents(tenantId);
   const pendingBadge = intents.length > 0 ? String(intents.length) : "";
@@ -163,7 +197,7 @@ function AdminFrame({
     setSheet(null);
   }, [pathname]);
 
-  const moreActive = NAV_GROUPS.slice(1).some((g) => g.items.some((i) => isActive(pathname, i.href)));
+  const moreActive = navGroups.slice(1).some((g) => g.items.some((i) => isActive(pathname, i.href)));
 
   return (
     <div className="flex h-dvh overflow-hidden bg-canvas">
@@ -174,7 +208,7 @@ function AdminFrame({
           <p className="text-xs text-ink-faint">{tenant.name} · Panel</p>
         </div>
         <nav className="flex flex-col gap-[18px] px-3 py-3.5">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.title} className="flex flex-col gap-0.5">
               <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
                 {group.title}
@@ -203,6 +237,9 @@ function AdminFrame({
         </nav>
         <div className="mt-auto flex flex-col gap-3 px-4 pb-[18px] pt-3.5">
           <StudentAppLink slug={tenant.slug} variant="sidebar" />
+          <InstallAdminButton className="flex h-10 items-center justify-center gap-2 rounded-xl border border-ink/[0.12] bg-white text-[13px] font-semibold text-ink hover:border-brand-700 hover:text-brand-700">
+            Bajar la app
+          </InstallAdminButton>
           <div className="flex items-center gap-2.5 px-1 py-1.5">
             <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">
               {initials(userName)}
@@ -224,12 +261,28 @@ function AdminFrame({
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {isSuperAdmin && <SuperAdminBanner tenantName={tenant.name} tenantId={tenantId} />}
+        {tenant.subscriptionStatus === "past_due" && (
+          <div className="shrink-0 bg-[#FEF3E2] px-4 py-2.5 text-center text-sm text-[#93540B]">
+            <strong>Tu suscripción tiene un pago pendiente.</strong>{" "}
+            {tenant.statusNote || "Regulariza tu pago para evitar la suspensión del servicio."}
+            {isOwner && pathname !== "/admin/suscripcion" && (
+              <>
+                {" "}
+                <Link href="/admin/suscripcion" className="font-semibold underline underline-offset-2">
+                  Subir comprobante
+                </Link>
+              </>
+            )}
+          </div>
+        )}
         {/* Mobile / tablet header */}
         <header className="flex h-[60px] shrink-0 items-center justify-between gap-3 border-b border-ink/[0.07] bg-canvas/90 px-4 backdrop-blur-md lg:hidden">
           <Link href="/admin" className="min-w-0">
             <StudioLogo tenant={tenant} className="h-6" />
           </Link>
           <div className="flex items-center gap-2">
+            <NotificationBell tenantId={tenantId} />
             <button
               onClick={() => setSheet("quick")}
               aria-label="Crear"
@@ -247,6 +300,7 @@ function AdminFrame({
         <header className="hidden h-[68px] shrink-0 items-center justify-between gap-4 border-b border-ink/[0.07] bg-canvas px-10 lg:flex">
           <HeaderSearch />
           <div className="flex gap-2">
+            <NotificationBell tenantId={tenantId} />
             <Link
               href="/admin/alumnos?nuevo=1"
               className="flex h-[42px] items-center rounded-xl border border-ink/[0.14] bg-white px-4 text-sm font-semibold text-ink hover:bg-[#F7F6F3]"
@@ -310,7 +364,7 @@ function AdminFrame({
       {sheet === "more" && (
         <Modal title="Más" subtitle={tenant.name} onClose={() => setSheet(null)}>
           <div className="flex flex-col gap-4">
-            {NAV_GROUPS.slice(1).map((group) => (
+            {navGroups.slice(1).map((group) => (
               <div key={group.title} className="flex flex-col gap-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">{group.title}</p>
                 <div className="grid grid-cols-2 gap-2">
@@ -335,6 +389,9 @@ function AdminFrame({
               </div>
             ))}
             <StudentAppLink slug={tenant.slug} variant="row" />
+            <InstallAdminButton className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-ink/[0.12] bg-white text-sm font-semibold text-ink">
+              Bajar la app
+            </InstallAdminButton>
             <button
               onClick={() => signOut(auth)}
               className="h-12 rounded-[14px] border border-ink/[0.12] bg-white text-sm font-semibold text-[#B42318]"
@@ -447,5 +504,72 @@ function HeaderSearch() {
       />
       <span className="rounded-md bg-[#F3F2EE] px-[7px] py-0.5 text-[11px] font-semibold text-ink-soft">⌘K</span>
     </form>
+  );
+}
+
+/** Shown to a superadmin who entered this studio from the platform panel. */
+function SuperAdminBanner({ tenantName, tenantId }: { tenantName: string; tenantId: string }) {
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
+  async function leave() {
+    setLeaving(true);
+    try {
+      await httpsCallable(functions, "enterTenant")({ tenantId: null });
+      await auth.currentUser?.getIdToken(true);
+      router.push(`/superadmin/estudios/${tenantId}`);
+    } catch {
+      setLeaving(false);
+    }
+  }
+
+  return (
+    <div className="flex shrink-0 items-center justify-center gap-3 bg-ink px-4 py-2 text-sm text-white">
+      <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={2} />
+      <span className="min-w-0 truncate">
+        Estás viendo <strong>{tenantName}</strong> como superadmin
+      </span>
+      <button
+        onClick={() => void leave()}
+        disabled={leaving}
+        className="shrink-0 rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25 disabled:opacity-60"
+      >
+        {leaving ? "Saliendo…" : "Volver a la plataforma"}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A suspended studio (set from the platform panel) can't use its panel. The owner can
+ * still pay from here: uploading the receipt is how she gets reactivated.
+ */
+function SuspendedScreen({ tenant, tenantId, isOwner }: { tenant: TenantDoc; tenantId: string; isOwner: boolean }) {
+  return (
+    <main className="flex min-h-dvh flex-col items-center gap-5 overflow-y-auto bg-canvas px-4 py-10">
+      <div className="flex w-full max-w-[560px] flex-col items-center gap-4 rounded-[22px] border border-ink/[0.08] bg-white p-8 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FDECEA] text-[#B42318]">
+          <CircleSlash className="h-6 w-6" strokeWidth={2} />
+        </span>
+        <h1 className="font-display text-2xl font-semibold text-ink">{tenant.name} está suspendido</h1>
+        <p className="text-sm text-ink-soft">
+          {tenant.statusNote || "El acceso al panel y las reservas están pausados."}{" "}
+          {isOwner
+            ? "Sube tu comprobante de pago aquí abajo para reactivar tu cuenta."
+            : "Pide a la dueña del estudio que regularice el pago."}
+        </p>
+        <button
+          onClick={() => signOut(auth)}
+          className="h-11 rounded-xl border border-ink/[0.14] px-4 text-sm font-semibold text-ink hover:bg-[#F7F6F3]"
+        >
+          Cerrar sesión
+        </button>
+      </div>
+      {isOwner && (
+        <div className="w-full max-w-[560px]">
+          <SubscriptionPanel tenantId={tenantId} tenantName={tenant.name} />
+        </div>
+      )}
+    </main>
   );
 }

@@ -5,9 +5,41 @@ export { generateDemoData } from "./tenants/generateDemoData";
 export { resetTenantData } from "./tenants/resetTenantData";
 export { bookClassSession } from "./bookings/bookClassSession";
 export { cancelBookingSession } from "./bookings/cancelBookingSession";
+export { cancelSchedule } from "./bookings/cancelSchedule";
+export { setSpotReservation } from "./bookings/setSpotReservation";
 export { mercadopagoWebhook } from "./payments/mercadopago";
 export {
   createStudentProfile,
+  deleteStudent,
   linkStudentProfile,
+  previewStudentDeletion,
   recordPaperWaiver,
 } from "./students/studentProfiles";
+export { onBookingCreated, onPurchaseIntentUpdated } from "./notifications/emails";
+export { onPurchaseIntentHoldResolved, releaseExpiredHolds } from "./bookings/holds";
+export { enterTenant, getPlatformOverview, getTenantDetail, setTenantStatus } from "./platform/platform";
+export {
+  billingTick,
+  recordSubscriptionPayment,
+  reviewSubscriptionPayment,
+  saveTenantBilling,
+  submitSubscriptionPayment,
+} from "./platform/billing";
+export { updatePaymentMethod } from "./sales/editSale";
+export { disconnectEmail, saveEmailSettings, sendTestEmail } from "./notifications/emailSettings";
+export {
+  confirmPurchase,
+  markClubDelivered,
+  onPurchaseIntentCreated,
+  onStudentPassUpdated,
+  sellPackage,
+} from "./rewards/rewardFunctions";
+export {
+  notificationsTick,
+  onBookingCanceledLate,
+  onEmailConfigChanged,
+  onHoldEnded,
+  onRewardEventWritten,
+  onStudentJoined,
+  onWaitlistJoined,
+} from "./notifications/triggers";

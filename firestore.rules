@@ -19,12 +19,13 @@ service cloud.firestore {
     }
 
     function isTenantOwner(tenantId) {
-      return isAuthenticated() && getTenantId() == tenantId && getUserRole() == 'tenant_owner';
+      // A superadmin who "entered" a studio from the platform panel carries its tenantId and acts as owner.
+      return isAuthenticated() && getTenantId() == tenantId && (getUserRole() in ['tenant_owner', 'superadmin']);
     }
 
     function isTenantStaff(tenantId) {
       return isAuthenticated() && getTenantId() == tenantId
-        && (getUserRole() in ['tenant_owner', 'staff']);
+        && (getUserRole() in ['tenant_owner', 'staff', 'superadmin']);
     }
 
     // Instructors can read their own roster/notes but never finances or other tenants' data.
@@ -46,7 +47,14 @@ service cloud.firestore {
       // here, which would have broken the public class explorer. Mutations stay
       // restricted to the owner.
       allow read: if true;
-      allow write: if isTenantOwner(tenantId) || isSuperAdmin();
+      // The owner edits branding/settings/profile but never the platform-managed fields
+      // (a suspended studio must not be able to reactivate itself). Tenants are created
+      // and removed only by Cloud Functions (Admin SDK) or the platform team.
+      allow update: if isSuperAdmin()
+        || (isTenantOwner(tenantId)
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                 .hasAny(['subscriptionStatus', 'statusNote', 'statusChangedAt', 'platform']));
+      allow create, delete: if isSuperAdmin();
 
       // Catalog data: public read (same reasoning as above), staff-only write.
       match /branches/{branchId} {
@@ -83,6 +91,13 @@ service cloud.firestore {
         allow write: if isTenantStaff(tenantId) || isSuperAdmin();
       }
 
+      // Notes on beds staff set aside without a student (a name, the app they booked
+      // through). Kept out of the public schedule doc; written only by setSpotReservation.
+      match /spotNotes/{noteId} {
+        allow read: if isStaffOrInstructor(tenantId);
+        allow write: if false;
+      }
+
       // Bookings hold a studentId (PII) — no public read. Creation/cancellation go
       // through bookClassSession/cancelBookingSession exclusively to keep capacity and
       // credit writes atomic; staff can still write directly for counter operations
@@ -102,6 +117,68 @@ service cloud.firestore {
 
       // Credits/financial data — individual student read, staff read-all for
       // counter sales and manual adjustments.
+      // Manual credit corrections (who changed a pass, by how much and why). Immutable.
+      match /creditAdjustments/{adjustmentId} {
+        allow read: if isTenantStaff(tenantId) || isSuperAdmin();
+        allow create: if isTenantStaff(tenantId)
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0;
+        allow update, delete: if false;
+      }
+
+      // Finance ledger: staff record sales (counter sales, confirmed app payments) but
+      // only the owner reads the money. Immutable once written.
+      // The studio's email sender (Admin → Correos): the owner sees its status; only
+      // Cloud Functions write it. The Gmail app password is NOT here — it lives encrypted
+      // in /emailCredentials, which has no rule and so is unreadable from any client.
+      // Studio-level settings (e.g. `rewards`): public read — the student app shows the
+      // campaigns — and only the owner edits them.
+      match /settings/{docId} {
+        allow read: if true;
+        allow write: if isTenantOwner(tenantId) || isSuperAdmin();
+      }
+
+      // Rewards ledger, written only by Cloud Functions. A student reads her own events
+      // (the "Premios" celebrations) and may only mark them as seen.
+      match /rewardEvents/{eventId} {
+        allow read: if isStaffOrInstructor(tenantId) || isSuperAdmin()
+          || (isAuthenticated() && resource.data.studentId == request.auth.uid);
+        allow update: if isAuthenticated()
+          && resource.data.studentId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt']);
+        allow create, delete: if false;
+      }
+
+      // Inbox (Cloud Functions write it). A student sees her own; staff see the ones
+      // addressed to their role. Both may only mark them read.
+      match /notifications/{notificationId} {
+        allow read: if (isAuthenticated() && resource.data.audience == 'student'
+                        && resource.data.userId == request.auth.uid)
+          || (resource.data.audience == 'staff' && isStaffOrInstructor(tenantId)
+              && (getUserRole() in resource.data.roles || getUserRole() == 'superadmin'));
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && ((isAuthenticated() && resource.data.audience == 'student'
+               && resource.data.userId == request.auth.uid)
+            || (resource.data.audience == 'staff' && isStaffOrInstructor(tenantId)
+                && (getUserRole() in resource.data.roles || getUserRole() == 'superadmin')));
+        allow create, delete: if false;
+      }
+
+      match /emailConfig/{docId} {
+        allow read: if isTenantOwner(tenantId) || isSuperAdmin();
+        allow write: if false;
+      }
+
+      match /sales/{saleId} {
+        allow read: if isTenantOwner(tenantId) || isSuperAdmin();
+        allow create: if isTenantStaff(tenantId)
+          && request.resource.data.amount is number
+          && request.resource.data.amount >= 0
+          && request.resource.data.soldBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+
       match /studentPasses/{passId} {
         allow read: if isTenantStaff(tenantId)
           || (isAuthenticated() && resource.data.studentId == request.auth.uid);
@@ -112,6 +189,18 @@ service cloud.firestore {
       // may only create their own record, and only for the tenant's *current* waiver
       // version (no backdating a signature to an old version). Never updatable or
       // deletable by anyone — that's the point of an audit trail.
+      // Acceptance of the privacy notice + terms: same idea, an immutable audit trail.
+      // The versions are checked in the app (they're derived from platform/studio docs).
+      match /legalAcceptances/{acceptanceId} {
+        allow read: if isTenantStaff(tenantId)
+          || (isAuthenticated() && resource.data.studentId == request.auth.uid);
+        allow create: if isAuthenticated()
+          && request.resource.data.studentId == request.auth.uid
+          && request.resource.data.privacy is string
+          && request.resource.data.terms is string;
+        allow update, delete: if false;
+      }
+
       match /waiverSignatures/{signatureId} {
         allow read: if isStaffOrInstructor(tenantId)
           || (isAuthenticated() && resource.data.studentId == request.auth.uid);
@@ -134,9 +223,53 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.studentId == request.auth.uid
         && request.resource.data.status == 'pending';
-      allow update: if isTenantStaff(resource.data.tenantId)
-        && request.resource.data.status in ['paid', 'failed'];
+      allow update: if (isTenantStaff(resource.data.tenantId)
+          && request.resource.data.status in ['paid', 'failed'])
+        // The student attaches (or replaces) their transfer receipt while it's still
+        // pending — nothing else about the request can change from the client.
+        || (isAuthenticated()
+          && resource.data.studentId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['receiptPath', 'receiptUrl', 'receiptUploadedAt'])
+          && request.resource.data.receiptPath.matches(
+               'tenants/' + resource.data.tenantId + '/receipts/' + request.auth.uid + '/.*'))
+        // …or withdraws it (wrong package, changed their mind) before it's reviewed.
+        || (isAuthenticated()
+          && resource.data.studentId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'canceled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt']));
       allow delete: if false;
+    }
+
+    // Platform-wide defaults (privacy notice, terms) shown to students of every studio
+    // that hasn't published its own. Readable by anyone (also before signing up); only
+    // the platform team writes them, from /superadmin/legal.
+    match /platformSettings/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // ── The studio's subscription to the platform. Clients only read: every write goes
+    // through Cloud Functions (platform/billing.ts), except the bank details below. ──
+
+    // Where studios transfer their subscription. Owners need it to pay; the platform team edits it.
+    match /platformBilling/{docId} {
+      allow read: if isAuthenticated() && (getUserRole() in ['tenant_owner', 'superadmin']);
+      allow write: if isSuperAdmin();
+    }
+
+    // A studio's plan and paid-until date.
+    match /tenantBilling/{tenantId} {
+      allow read: if isSuperAdmin() || isTenantOwner(tenantId);
+      allow write: if false;
+    }
+
+    // Subscription payments (receipts uploaded by the owner, or recorded by the platform team).
+    match /platformPayments/{paymentId} {
+      allow read: if isSuperAdmin() || isTenantOwner(resource.data.tenantId);
+      allow write: if false;
     }
 
     match /users/{userId} {
@@ -151,11 +284,23 @@ service cloud.firestore {
       // grant themselves a role or tenant — only Cloud Functions (onboardTenant,
       // registerStudent, and a future staff-invite function) change those, via the
       // Admin SDK, which bypasses this rule entirely.
+      // Whitelisted fields only: anything else (e.g. validatedBasicClasses, which gates
+      // advanced classes) must not be self-editable.
       allow update: if isAuthenticated() && request.auth.uid == userId
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.tenantId == resource.data.tenantId;
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'phone', 'emergencyContact', 'avatar', 'notificationPrefs'])
+        && (!('avatar' in request.resource.data)
+            || request.resource.data.avatar == null
+            || request.resource.data.avatar.kind == 'preset'
+            || (request.resource.data.avatar.kind == 'photo'
+                && request.resource.data.avatar.path == 'tenants/' + resource.data.tenantId + '/avatars/' + userId));
 
       allow delete: if false;
+
+      // This person's devices for push (the FCM token is the doc id). Only they manage them.
+      match /devices/{token} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
   }
 }

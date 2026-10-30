@@ -9,7 +9,7 @@ import { requireRole } from "../lib/authz";
  * owner can start over during testing. Deliberately does NOT delete the tenant document
  * itself (name/slug/perfil/carta responsiva stay) or any student's login account —
  * those are separate identities, not "estudio" data, and deleting Auth accounts is not
- * reversible.
+ * reversible. The only users it removes are demo students from generateDemoData.
  */
 export const resetTenantData = onCall(async (request) => {
   const claims = requireRole(request, "tenant_owner");
@@ -28,6 +28,7 @@ export const resetTenantData = onCall(async (request) => {
     "waitlist",
     "studentPasses",
     "waiverSignatures",
+    "sales",
   ];
 
   for (const name of nestedCollections) {
@@ -43,6 +44,18 @@ export const resetTenantData = onCall(async (request) => {
   if (!purchaseIntentsSnap.empty) {
     const batch = adminDb.batch();
     purchaseIntentsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
+
+  // Demo students created by generateDemoData (flagged `demo: true`, never real accounts).
+  const demoStudentsSnap = await adminDb
+    .collection("users")
+    .where("tenantId", "==", claims.tenantId)
+    .where("demo", "==", true)
+    .get();
+  if (!demoStudentsSnap.empty) {
+    const batch = adminDb.batch();
+    demoStudentsSnap.docs.forEach((doc) => batch.delete(doc.ref));
     await batch.commit();
   }
 

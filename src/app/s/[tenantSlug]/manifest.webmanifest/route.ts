@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getTenantBySlug } from "@/lib/tenant/resolveTenant";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: { tenantSlug: string } },
-) {
+export async function GET(_request: Request, { params }: { params: { tenantSlug: string } }) {
   const tenant = await getTenantBySlug(params.tenantSlug);
   if (!tenant) {
     return NextResponse.json({ error: "Tenant not found" }, { status: 404 });

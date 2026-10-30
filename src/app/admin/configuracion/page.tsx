@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
 
 import { db, functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { useTenant } from "@/lib/tenant/TenantProvider";
-import type { TenantDoc } from "@/lib/types/firestore";
+import { DEFAULT_MIN_BOOKING_HOURS, type TenantDoc } from "@/lib/types/firestore";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/admin/Toast";
 import { Stepper, cardClass } from "@/components/admin/ui";
@@ -24,20 +24,20 @@ const RULES: {
   max: number;
 }[] = [
   {
+    key: "minBookingHours",
+    label: "Anticipación mínima para reservar",
+    help: "Las reservas se cierran estas horas antes de la clase. 0 = pueden reservar hasta que empiece. Tú siempre puedes inscribirlos desde el panel.",
+    unit: "h",
+    min: 0,
+    max: 48,
+  },
+  {
     key: "cancelWindowHours",
     label: "Cancelación sin penalización",
-    help: "Hasta cuántas horas antes pueden cancelar y recuperar su crédito.",
+    help: "Hasta cuántas horas antes de la clase pueden cancelar y recuperar su crédito. Después de eso, el crédito no se devuelve. Tus alumnos ven este límite en Mis clases. 0 = siempre recuperan su crédito.",
     unit: "h",
     min: 0,
     max: 72,
-  },
-  {
-    key: "lateCancelPenaltyCredits",
-    label: "Penalización por cancelar tarde",
-    help: "Créditos que se descuentan si cancelan fuera de tiempo.",
-    unit: "créd.",
-    min: 0,
-    max: 3,
   },
   {
     key: "minBasicClassesForAdvanced",
@@ -52,7 +52,11 @@ const RULES: {
 export default function ConfiguracionPage() {
   const { tenantId, tenant } = useTenant();
   const toast = useToast();
-  const [settings, setSettings] = useState<Settings>(tenant.settings);
+  // Studios that never chose a booking cutoff use the platform default (what the server applies).
+  const [settings, setSettings] = useState<Settings>({
+    ...tenant.settings,
+    minBookingHours: tenant.settings.minBookingHours ?? DEFAULT_MIN_BOOKING_HOURS,
+  });
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const [generating, setGenerating] = useState(false);
@@ -79,8 +83,11 @@ export default function ConfiguracionPage() {
     setGenerating(true);
     setGenerateError(null);
     try {
-      await httpsCallable(functions, "generateDemoData")();
-      toast("Datos de prueba generados");
+      const { data } = await httpsCallable<void, { students: number; schedules: number; bookings: number }>(
+        functions,
+        "generateDemoData",
+      )();
+      toast(`Listo: ${data.schedules} clases, ${data.students} alumnos y ${data.bookings} reservas de prueba`);
     } catch (err) {
       setGenerateError(err instanceof Error ? err.message : "No se pudieron generar los datos de prueba.");
     } finally {
@@ -119,9 +126,9 @@ export default function ConfiguracionPage() {
             <Stepper
               label={rule.unit}
               valueClassName="min-w-14"
-              value={`${settings[rule.key]} ${rule.unit}`}
-              onDecrement={() => changeSetting(rule.key, Math.max(rule.min, settings[rule.key] - 1))}
-              onIncrement={() => changeSetting(rule.key, Math.min(rule.max, settings[rule.key] + 1))}
+              value={`${settings[rule.key] ?? 0} ${rule.unit}`}
+              onDecrement={() => changeSetting(rule.key, Math.max(rule.min, (settings[rule.key] ?? 0) - 1))}
+              onIncrement={() => changeSetting(rule.key, Math.min(rule.max, (settings[rule.key] ?? 0) + 1))}
             />
           </div>
         ))}
@@ -131,8 +138,9 @@ export default function ConfiguracionPage() {
         <div className="flex flex-[1_1_300px] flex-col gap-1">
           <h2 className="text-xl font-semibold text-ink">Datos de demostración</h2>
           <p className="text-[13px] leading-normal text-ink-soft">
-            Crea 2 sedes, 4 tipos de clase, 3 instructores, 3 paquetes y 12 días de horarios para probar el flujo
-            completo. Se suman a lo que ya tienes.
+            Llena tu estudio con un ejemplo completo para probar todo: perfil, datos de pago, 2 sedes con fotos, 4 tipos
+            de clase, instructores, paquetes, 2 semanas de horarios desde hoy y 12 alumnos de prueba con créditos,
+            reservas, lista de espera y pagos. Solo completa lo que esté vacío y se borra con “Reiniciar todo”.
           </p>
           {generateError && <p className="text-sm text-red-600">{generateError}</p>}
         </div>

@@ -9,16 +9,31 @@ import { StudentShell } from "@/components/student/StudentShell";
 // Live schedules/credits and auth-gated screens — never prerendered at build time.
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { tenantSlug: string };
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: { tenantSlug: string } }): Promise<Metadata> {
   const tenant = await getTenantBySlug(params.tenantSlug);
   if (!tenant) return {};
 
+  // What Instagram, Facebook and WhatsApp show when the link is shared. The image comes
+  // from opengraph-image.tsx next to this file.
+  const profile = tenant.data.profile;
+  const description =
+    profile?.tagline?.trim() ||
+    profile?.description?.trim().replace(/\s+/g, " ").slice(0, 155) ||
+    `Reserva tus clases en ${tenant.data.name}: horarios, paquetes y tu lugar en el reformer.`;
+  const title = `${tenant.data.name} · Reserva tus clases`;
+
   return {
     title: tenant.data.name,
+    description,
+    openGraph: {
+      type: "website",
+      locale: "es_MX",
+      siteName: tenant.data.name,
+      title,
+      description,
+      url: `/s/${params.tenantSlug}`,
+    },
+    twitter: { card: "summary_large_image", title, description },
     manifest: `/s/${params.tenantSlug}/manifest.webmanifest`,
     // iOS ignores manifest icons and uses this for "Agregar a inicio".
     icons: { apple: "/icons/apple-touch-icon.png" },
@@ -26,11 +41,7 @@ export async function generateMetadata({
   };
 }
 
-export async function generateViewport({
-  params,
-}: {
-  params: { tenantSlug: string };
-}): Promise<Viewport> {
+export async function generateViewport({ params }: { params: { tenantSlug: string } }): Promise<Viewport> {
   const tenant = await getTenantBySlug(params.tenantSlug);
   return { themeColor: tenant?.data.branding.primaryHex };
 }

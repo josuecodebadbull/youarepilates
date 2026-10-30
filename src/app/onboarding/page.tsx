@@ -6,10 +6,10 @@ import { useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, updateDoc } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
 import { ArrowLeft } from "lucide-react";
 
 import { auth, db, functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { DEFAULT_TENANT_PROFILE, draftFromProfile, profileFromDraft, type ProfileDraft } from "@/lib/tenantProfile";
 import { Button } from "@/components/ui/Button";
 import { FormField, inputClass } from "@/components/ui/FormField";

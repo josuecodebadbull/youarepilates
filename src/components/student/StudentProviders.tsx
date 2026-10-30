@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode } from "react";
 
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { TenantProvider } from "@/lib/tenant/TenantProvider";
+import { AccountHealer } from "@/components/student/AccountHealer";
 import type { TenantDoc } from "@/lib/types/firestore";
 
 export function StudentProviders({
@@ -26,6 +27,7 @@ export function StudentProviders({
     <div style={brandVars}>
       <AuthProvider>
         <TenantProvider tenantId={tenantId} tenant={tenant}>
+          <AccountHealer />
           {children}
         </TenantProvider>
       </AuthProvider>

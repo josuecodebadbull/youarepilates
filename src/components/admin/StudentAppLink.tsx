@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { StudioQrButton } from "@/components/admin/StudioQr";
+
 interface StudentAppLinkProps {
   slug: string;
   /**
@@ -54,6 +56,10 @@ export function StudentAppLink({ slug, variant = "card" }: StudentAppLinkProps) 
             Abrir
           </a>
         </div>
+        <StudioQrButton
+          url={url}
+          className="flex h-[34px] items-center justify-center gap-1.5 rounded-[10px] bg-white text-xs font-semibold text-brand-800 hover:text-brand-700"
+        />
       </div>
     );
   }
@@ -65,12 +71,18 @@ export function StudentAppLink({ slug, variant = "card" }: StudentAppLinkProps) 
           <p className="text-[13px] font-semibold text-brand-800">App de alumnos</p>
           <code className="block truncate font-mono text-xs font-medium text-brand-700">/s/{slug}</code>
         </div>
-        <button
-          onClick={copy}
-          className="h-10 shrink-0 rounded-xl bg-brand-700 px-3.5 text-[13px] font-semibold text-white hover:bg-brand-800"
-        >
-          {label}
-        </button>
+        <div className="flex shrink-0 gap-1.5">
+          <StudioQrButton
+            url={url}
+            className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-3 text-[13px] font-semibold text-brand-800"
+          />
+          <button
+            onClick={copy}
+            className="h-10 shrink-0 rounded-xl bg-brand-700 px-3.5 text-[13px] font-semibold text-white hover:bg-brand-800"
+          >
+            {label}
+          </button>
+        </div>
       </div>
     );
   }
@@ -101,6 +113,10 @@ export function StudentAppLink({ slug, variant = "card" }: StudentAppLinkProps) 
           Enviar por WhatsApp
         </a>
       </div>
+      <StudioQrButton
+        url={url}
+        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-ink/[0.14] bg-white text-sm font-semibold text-ink hover:bg-[#F7F6F3]"
+      />
     </section>
   );
 }

@@ -12,7 +12,7 @@ service firebase.storage {
 
     function isTenantStaff(tenantId) {
       return isAuthenticated() && getTenantId() == tenantId
-        && (request.auth.token.role in ['tenant_owner', 'staff']);
+        && (request.auth.token.role in ['tenant_owner', 'staff', 'superadmin']);
     }
 
     // Studio logos and branding assets: public read (shown on the public class
@@ -59,6 +59,16 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    // A studio's own privacy notice / terms as a PDF: public read (students read it before
+    // signing up), staff-only write.
+    match /tenants/{tenantId}/legal/{fileName} {
+      allow read: if true;
+      allow create, update: if isTenantStaff(tenantId)
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isTenantStaff(tenantId);
+    }
+
     // Student avatars: public-ish read within the app (instructor roster shows them),
     // writable only by the student themselves.
     match /tenants/{tenantId}/avatars/{userId} {
@@ -68,12 +78,28 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    // The studio's own receipts for its subscription to the platform: the owner uploads
+    // them (Admin → Suscripción) and the platform team reviews them. Never replaced or deleted.
+    match /tenants/{tenantId}/platformReceipts/{fileName} {
+      allow read: if isAuthenticated()
+        && (request.auth.token.role == 'superadmin'
+          || (getTenantId() == tenantId && request.auth.token.role == 'tenant_owner'));
+      allow create: if isAuthenticated() && getTenantId() == tenantId
+        && (request.auth.token.role in ['tenant_owner', 'superadmin'])
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf');
+    }
+
     // Bank-transfer receipts uploaded by a student at checkout: private, staff-reviewed.
     match /tenants/{tenantId}/receipts/{userId}/{fileName} {
       allow read: if isTenantStaff(tenantId)
         || (isAuthenticated() && request.auth.uid == userId);
       allow write: if isAuthenticated() && request.auth.uid == userId
-        && request.resource.size < 10 * 1024 * 1024;
+        && getTenantId() == tenantId
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf');
     }
   }
 }

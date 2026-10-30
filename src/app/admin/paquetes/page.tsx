@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/admin/Toast";
 import { AddTile, PrimaryAction, SheetFooter, Switch, Tag, fieldLabelClass } from "@/components/admin/ui";
+import { packageRewardsEligible } from "@/lib/rewards";
 
 interface PackageItem extends PackageDoc {
   id: string;
@@ -68,6 +69,7 @@ export default function PaquetesPage() {
                     {pkg.creditAmount} {pkg.creditAmount === 1 ? "crédito" : "créditos"}
                   </Tag>
                   <Tag>{pkg.validityDays} días</Tag>
+                  {!packageRewardsEligible(pkg) && <Tag>Sin recompensas</Tag>}
                 </div>
                 <span className="text-[13px] text-ink-soft">
                   {pkg.creditAmount > 1
@@ -93,9 +95,7 @@ export default function PaquetesPage() {
         )}
       </div>
 
-      {dialog !== undefined && (
-        <PackageSheet tenantId={tenantId} pkg={dialog ?? undefined} onDone={closeDialog} />
-      )}
+      {dialog !== undefined && <PackageSheet tenantId={tenantId} pkg={dialog ?? undefined} onDone={closeDialog} />}
     </div>
   );
 }
@@ -106,18 +106,21 @@ function PackageSheet({ tenantId, pkg, onDone }: { tenantId: string; pkg?: Packa
   const [creditAmount, setCreditAmount] = useState(pkg?.creditAmount ?? 10);
   const [price, setPrice] = useState<number | "">(pkg?.price ?? "");
   const [validityDays, setValidityDays] = useState(pkg?.validityDays ?? 45);
+  // A value outside the presets (e.g. 40 días) starts the field open in "Otro".
+  const [customValidity, setCustomValidity] = useState(!VALIDITY_OPTIONS.includes(validityDays));
+  // Never configured: follows the number of classes (1 clase = no participa) until the
+  // owner flips the switch themselves.
+  const [eligibleChoice, setEligibleChoice] = useState<boolean | undefined>(pkg?.rewardsEligible);
+  const rewardsEligible = eligibleChoice ?? creditAmount > 1;
   const [submitting, setSubmitting] = useState(false);
 
-  const validityOptions = VALIDITY_OPTIONS.includes(validityDays)
-    ? VALIDITY_OPTIONS
-    : [...VALIDITY_OPTIONS, validityDays].sort((a, b) => a - b);
   const priceValue = price === "" ? 0 : price;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitting(true);
     try {
-      const data = { name: name.trim(), creditAmount, price: priceValue, validityDays };
+      const data = { name: name.trim(), creditAmount, price: priceValue, validityDays, rewardsEligible };
       if (pkg) {
         await updateDoc(doc(db, "tenants", tenantId, "packages", pkg.id), data);
       } else {
@@ -199,25 +202,54 @@ function PackageSheet({ tenantId, pkg, onDone }: { tenantId: string; pkg?: Packa
         <div className="flex flex-col gap-2">
           <span className="text-[13px] font-semibold text-ink">Vigencia desde la compra</span>
           <div className="flex flex-wrap gap-2">
-            {validityOptions.map((days) => (
+            {VALIDITY_OPTIONS.map((days) => (
               <button
                 key={days}
                 type="button"
-                onClick={() => setValidityDays(days)}
-                className={chipClass(validityDays === days)}
+                onClick={() => {
+                  setCustomValidity(false);
+                  setValidityDays(days);
+                }}
+                className={chipClass(!customValidity && validityDays === days)}
               >
                 {days} días
               </button>
             ))}
+            <button type="button" onClick={() => setCustomValidity(true)} className={chipClass(customValidity)}>
+              Otro
+            </button>
           </div>
+          {customValidity && (
+            <div className="flex h-12 items-center overflow-hidden rounded-xl border border-ink/[0.14] bg-white focus-within:border-brand-600">
+              <input
+                type="number"
+                min={1}
+                required
+                autoFocus
+                value={validityDays}
+                onChange={(e) => setValidityDays(Math.max(1, Number(e.target.value)))}
+                className="h-full min-w-0 flex-1 border-0 bg-transparent pl-3.5 text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
+              />
+              <span className="pr-3.5 text-sm font-semibold text-ink-faint">días</span>
+            </div>
+          )}
         </div>
 
         <p className="rounded-2xl bg-brand-50 p-3.5 text-sm font-semibold text-brand-800">
           {creditAmount} {creditAmount === 1 ? "clase" : "clases"} por {formatMoney(priceValue)} ·{" "}
           {formatMoney(Math.round(priceValue / creditAmount))} por clase · vence en {validityDays} días
         </p>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-ink/[0.08] p-3.5">
+          <span className="flex flex-col">
+            <span className="text-[13px] font-semibold text-ink">Cuenta para recompensas</span>
+            <span className="text-xs text-ink-soft">
+              Apágalo para clases sueltas o de prueba: no participan en Ritmo, Flow ni Club.
+            </span>
+          </span>
+          <Switch checked={rewardsEligible} onChange={setEligibleChoice} label="Cuenta para recompensas" />
+        </div>
       </form>
     </Modal>
   );
 }
-

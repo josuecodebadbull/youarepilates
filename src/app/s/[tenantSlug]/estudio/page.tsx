@@ -40,6 +40,12 @@ function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/** Instagram/Facebook's in-app WebView blocks the cookies the Google Maps iframe embed needs, so it renders blank. */
+function isInAppBrowser(): boolean {
+  const ua = navigator.userAgent || "";
+  return /Instagram|FBAN|FBAV|Line\//i.test(ua);
+}
+
 function branchPhotos(branch: Branch): string[] {
   return branch.photoUrls?.length ? branch.photoUrls : branch.photoUrl ? [branch.photoUrl] : [];
 }
@@ -69,9 +75,7 @@ export default function EstudioPage() {
 
   // Hero image first, then every branch photo (deduped) — what "Ver fotos" opens.
   const photos = useMemo(() => {
-    const all = [profile.heroImageUrl, ...branches.flatMap(branchPhotos)].filter(
-      (url): url is string => !!url,
-    );
+    const all = [profile.heroImageUrl, ...branches.flatMap(branchPhotos)].filter((url): url is string => !!url);
     return Array.from(new Set(all));
   }, [profile.heroImageUrl, branches]);
 
@@ -85,10 +89,7 @@ export default function EstudioPage() {
       <section className="flex min-w-0 flex-col gap-5 min-[900px]:col-start-1 min-[900px]:row-start-1">
         <div className="flex flex-col gap-3.5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-ink-soft">
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: "var(--tenant-primary)" }}
-            />
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "var(--tenant-primary)" }} />
             {profile.tagline || `Estudio de Pilates${branches.length > 0 ? ` · ${sedesLabel}` : ""}`}
           </div>
           <h1 className="text-balance font-display text-[38px] font-semibold leading-[1.02] tracking-[-0.025em] text-ink min-[900px]:text-[60px]">
@@ -129,12 +130,7 @@ export default function EstudioPage() {
               </a>
             )}
             {profile.instagramUrl && (
-              <a
-                href={profile.instagramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={pillClass}
-              >
+              <a href={profile.instagramUrl} target="_blank" rel="noopener noreferrer" className={pillClass}>
                 <AtSign className="h-4 w-4 text-brand-600" strokeWidth={1.9} /> Instagram
               </a>
             )}
@@ -184,16 +180,11 @@ export default function EstudioPage() {
         <section className="flex min-w-0 flex-col gap-3.5 min-[900px]:col-start-1 min-[900px]:row-start-2">
           {profile.amenities.length > 0 && (
             <div className="flex flex-col gap-3.5 rounded-[22px] border border-ink/[0.08] bg-white p-5">
-              <h2 className="font-display text-xl font-semibold tracking-tight text-ink">
-                Amenidades
-              </h2>
+              <h2 className="font-display text-xl font-semibold tracking-tight text-ink">Amenidades</h2>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-2.5">
                 {profile.amenities.map((amenity) => (
                   <li key={amenity} className="flex items-center gap-2 text-sm text-ink">
-                    <CheckCircle2
-                      className="h-[18px] w-[18px] shrink-0 text-brand-600"
-                      strokeWidth={1.75}
-                    />
+                    <CheckCircle2 className="h-[18px] w-[18px] shrink-0 text-brand-600" strokeWidth={1.75} />
                     {amenity}
                   </li>
                 ))}
@@ -214,9 +205,7 @@ export default function EstudioPage() {
                   Políticas
                 </span>
                 <ChevronDown
-                  className={`h-5 w-5 shrink-0 text-ink-soft transition-transform ${
-                    policiesOpen ? "rotate-180" : ""
-                  }`}
+                  className={`h-5 w-5 shrink-0 text-ink-soft transition-transform ${policiesOpen ? "rotate-180" : ""}`}
                   strokeWidth={2}
                 />
               </button>
@@ -236,18 +225,18 @@ export default function EstudioPage() {
         </section>
       )}
 
-      <PhotoLightbox
-        photos={photos}
-        alt={tenant.name}
-        index={lightboxIndex}
-        onClose={() => setLightboxIndex(null)}
-      />
+      <PhotoLightbox photos={photos} alt={tenant.name} index={lightboxIndex} onClose={() => setLightboxIndex(null)} />
     </div>
   );
 }
 
 function BranchCard({ branch }: { branch: Branch }) {
   const [copied, setCopied] = useState(false);
+  const [blockedEmbed, setBlockedEmbed] = useState(false);
+
+  useEffect(() => {
+    setBlockedEmbed(isInAppBrowser());
+  }, []);
 
   function copyAddress() {
     navigator.clipboard?.writeText(branch.address).catch(() => undefined);
@@ -261,20 +250,34 @@ function BranchCard({ branch }: { branch: Branch }) {
   return (
     <article className="overflow-hidden rounded-[22px] border border-ink/[0.08] bg-white shadow-[0_1px_2px_rgba(22,24,29,0.04),0_8px_24px_-8px_rgba(22,24,29,0.10)]">
       <div className="relative h-[190px] bg-[#EDEBE6]">
-        <iframe
-          title={`Mapa de ${branch.name}`}
-          src={mapEmbedSrc(branch.address)}
-          loading="lazy"
-          className="block h-full w-full border-0 grayscale-[0.35]"
-        />
-        <a
-          href={mapDirectionsUrl(branch.address)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="absolute bottom-3 right-3 flex h-[34px] items-center rounded-full bg-white px-3 text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(22,24,29,0.18)]"
-        >
-          Abrir mapa
-        </a>
+        {blockedEmbed ? (
+          <a
+            href={mapDirectionsUrl(branch.address)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-soft"
+          >
+            <MapPin className="h-6 w-6" strokeWidth={1.75} />
+            <span className="text-xs font-semibold text-ink">Ver mapa en Google Maps</span>
+          </a>
+        ) : (
+          <>
+            <iframe
+              title={`Mapa de ${branch.name}`}
+              src={mapEmbedSrc(branch.address)}
+              loading="lazy"
+              className="block h-full w-full border-0 grayscale-[0.35]"
+            />
+            <a
+              href={mapDirectionsUrl(branch.address)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="absolute bottom-3 right-3 flex h-[34px] items-center rounded-full bg-white px-3 text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(22,24,29,0.18)]"
+            >
+              Abrir mapa
+            </a>
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-4 p-5">
@@ -287,9 +290,7 @@ function BranchCard({ branch }: { branch: Branch }) {
         </div>
 
         {branch.arrivalNote && (
-          <p className="rounded-xl bg-[#F3F2EE] p-3 text-xs leading-relaxed text-ink-soft">
-            {branch.arrivalNote}
-          </p>
+          <p className="rounded-xl bg-[#F3F2EE] p-3 text-xs leading-relaxed text-ink-soft">{branch.arrivalNote}</p>
         )}
 
         <div className="grid grid-cols-2 gap-2">

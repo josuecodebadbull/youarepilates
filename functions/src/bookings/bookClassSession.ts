@@ -2,9 +2,14 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 import { adminDb, Timestamp } from "../lib/admin";
 import { requireRole } from "../lib/authz";
+import { EMAIL_TIME_ZONE } from "../lib/email";
+import { HOLD_MAX_MS } from "./holds";
+import { spotNoteRef } from "./setSpotReservation";
 import type {
   BookingDoc,
   ClassTypeDoc,
+  PackageDoc,
+  PurchaseIntentDoc,
   RoomDoc,
   ScheduleDoc,
   StudentPassDoc,
@@ -12,6 +17,7 @@ import type {
   UserDoc,
   WaitlistEntryDoc,
 } from "../lib/types";
+import { DEFAULT_MIN_BOOKING_HOURS } from "../lib/types";
 
 interface BookClassSessionInput {
   scheduleId: string;
@@ -25,11 +31,19 @@ interface BookClassSessionInput {
    * the admin UI can ask for confirmation first.
    */
   override?: boolean;
+  /**
+   * Students only: if they don't have enough credits, hold the seat and start buying
+   * this package instead of failing. The hold resolves when the studio confirms or
+   * rejects the payment (see bookings/holds.ts).
+   */
+  payWithPackageId?: string;
 }
 
 interface BookClassSessionResult {
   bookingId: string;
-  status: "confirmed" | "waitlisted";
+  status: "confirmed" | "waitlisted" | "held";
+  /** Set when status is "held": the purchase the student now has to pay. */
+  purchaseIntentId?: string;
   /** Restrictions that were skipped because the admin confirmed the override. */
   overridden: string[];
 }
@@ -48,7 +62,7 @@ function overridableError(message: string): HttpsError {
  */
 export const bookClassSession = onCall<BookClassSessionInput>(async (request) => {
   const claims = requireRole(request, "student", "staff", "tenant_owner");
-  const { scheduleId, spotNumber, override = false } = request.data ?? ({} as BookClassSessionInput);
+  const { scheduleId, spotNumber, override = false, payWithPackageId } = request.data ?? ({} as BookClassSessionInput);
   if (!scheduleId) {
     throw new HttpsError("invalid-argument", "scheduleId es requerido.");
   }
@@ -79,6 +93,21 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
     }
 
     const tenant = tenantSnap.data() as TenantDoc;
+    if (tenant.subscriptionStatus === "canceled") {
+      throw new HttpsError("failed-precondition", "Este estudio no está recibiendo reservas por ahora.");
+    }
+
+    // Anticipación mínima: solo limita a los alumnos; el staff puede inscribir hasta el final.
+    const minBookingHours = tenant.settings.minBookingHours ?? DEFAULT_MIN_BOOKING_HOURS;
+    if (!isStaffBooking && minBookingHours > 0) {
+      const hoursUntilClass = (schedule.startAt.toMillis() - Date.now()) / 3_600_000;
+      if (hoursUntilClass < minBookingHours) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Las reservas cierran ${minBookingHours} h antes de la clase. Escríbele al estudio si aún quieres entrar.`,
+        );
+      }
+    }
 
     const userSnap = await tx.get(adminDb.collection("users").doc(studentId));
     const user = userSnap.data() as UserDoc | undefined;
@@ -116,11 +145,16 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
         .collection("bookings")
         .where("scheduleId", "==", scheduleId)
         .where("studentId", "==", studentId)
-        .where("status", "==", "confirmed")
+        .where("status", "in", ["confirmed", "pending_payment"])
         .limit(1),
     );
     if (!existingBookingSnap.empty) {
-      throw new HttpsError("already-exists", "Ya estás inscrito en esta clase.");
+      throw new HttpsError(
+        "already-exists",
+        (existingBookingSnap.docs[0]!.data() as BookingDoc).status === "pending_payment"
+          ? "Ya apartaste esta clase; falta que el estudio confirme tu pago."
+          : "Ya estás inscrito en esta clase.",
+      );
     }
 
     const classTypeSnap = await tx.get(tenantRef.collection("classTypes").doc(schedule.classTypeId));
@@ -144,8 +178,24 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
       }
     }
 
+    // Staff assigning a bed they had set aside (setSpotReservation): its seat is already
+    // counted in bookedCount/takenSpots, so the booking takes it over instead of adding one.
+    const reservedSpots = schedule.reservedSpots ?? [];
+    const claimsReservedSpot = isStaffBooking && typeof spotNumber === "number" && reservedSpots.includes(spotNumber);
+
     // Clase llena -> lista de espera FIFO, sin cobrar créditos todavía.
-    if (schedule.bookedCount >= schedule.capacity) {
+    if (schedule.bookedCount >= schedule.capacity && !claimsReservedSpot) {
+      const existingEntrySnap = await tx.get(
+        tenantRef
+          .collection("waitlist")
+          .where("scheduleId", "==", scheduleId)
+          .where("studentId", "==", studentId)
+          .limit(1),
+      );
+      if (!existingEntrySnap.empty) {
+        throw new HttpsError("already-exists", "Ya estás en la lista de espera de esta clase.");
+      }
+
       const waitlistRef = tenantRef.collection("waitlist").doc();
       tx.set(waitlistRef, {
         scheduleId,
@@ -174,7 +224,7 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
       if (room.blockedSpots.includes(spotNumber)) {
         throw new HttpsError("failed-precondition", "Esa cama está bloqueada por mantenimiento.");
       }
-      if (takenSpots.includes(spotNumber)) {
+      if (takenSpots.includes(spotNumber) && !claimsReservedSpot) {
         throw new HttpsError("already-exists", "Esa cama ya fue tomada por otro alumno.");
       }
       confirmedSpotNumber = spotNumber;
@@ -194,9 +244,87 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
       return pass.remainingCredits >= classType.requiredCredits && pass.expiresAt.toMillis() > now.toMillis();
     });
 
+    if (!validPassDoc && !isStaffBooking && payWithPackageId) {
+      // ── Hold the seat and start the purchase (reads first, then writes) ──
+      const [otherHoldSnap, packageSnap] = await Promise.all([
+        tx.get(
+          tenantRef
+            .collection("bookings")
+            .where("studentId", "==", studentId)
+            .where("status", "==", "pending_payment")
+            .limit(1),
+        ),
+        tx.get(tenantRef.collection("packages").doc(payWithPackageId)),
+      ]);
+      if (!otherHoldSnap.empty) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Ya tienes otra clase apartada esperando tu pago. Termina ese pago (o cancélalo en Precios) antes de apartar otra.",
+        );
+      }
+      const pkg = packageSnap.data() as PackageDoc | undefined;
+      if (!pkg || pkg.active === false) {
+        throw new HttpsError("failed-precondition", "Ese paquete ya no está disponible.");
+      }
+      if (pkg.creditAmount < classType.requiredCredits) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Esta clase cuesta ${classType.requiredCredits} créditos; elige un paquete que los incluya.`,
+        );
+      }
+
+      const holdExpiresAt = Timestamp.fromMillis(
+        Math.min(now.toMillis() + HOLD_MAX_MS, schedule.startAt.toMillis()),
+      );
+      const start = schedule.startAt.toDate();
+      const holdLabel = `${classType.name} · ${start.toLocaleDateString("es-MX", {
+        timeZone: EMAIL_TIME_ZONE,
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+      })}, ${start.toLocaleTimeString("es-MX", { timeZone: EMAIL_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false })}`;
+
+      const bookingRef = tenantRef.collection("bookings").doc();
+      const intentRef = adminDb.collection("purchaseIntents").doc();
+      tx.set(intentRef, {
+        tenantId,
+        studentId,
+        packageId: packageSnap.id,
+        packageName: pkg.name,
+        creditAmount: pkg.creditAmount,
+        price: pkg.price,
+        validityDays: pkg.validityDays,
+        status: "pending",
+        createdAt: now,
+        holdBookingId: bookingRef.id,
+        holdScheduleId: scheduleId,
+        holdLabel,
+        holdExpiresAt,
+        holdStatus: "held",
+      } satisfies PurchaseIntentDoc);
+      tx.set(bookingRef, {
+        scheduleId,
+        studentId,
+        spotNumber: confirmedSpotNumber,
+        status: "pending_payment",
+        passUsedId: "",
+        createdAt: now,
+        canceledAt: null,
+        holdPurchaseIntentId: intentRef.id,
+        holdExpiresAt,
+      } satisfies BookingDoc);
+      tx.update(scheduleRef, {
+        bookedCount: schedule.bookedCount + 1,
+        ...(confirmedSpotNumber !== null ? { takenSpots: [...takenSpots, confirmedSpotNumber] } : {}),
+      });
+      return { bookingId: bookingRef.id, status: "held", purchaseIntentId: intentRef.id, overridden };
+    }
+
     if (!validPassDoc) {
       if (!isStaffBooking) {
-        throw new HttpsError("failed-precondition", "No tienes créditos suficientes o vigentes.");
+        throw new HttpsError("failed-precondition", "No tienes créditos suficientes o vigentes.", {
+          reason: "no_credits",
+        });
       }
       if (!canOverride) throw overridableError("El alumno no tiene créditos suficientes o vigentes.");
       overridden.push("no_credits");
@@ -211,12 +339,18 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
         status: remainingCredits === 0 ? "depleted" : "active",
       });
     }
-    tx.update(scheduleRef, {
-      bookedCount: schedule.bookedCount + 1,
-      ...(confirmedSpotNumber !== null
-        ? { takenSpots: [...takenSpots, confirmedSpotNumber] }
-        : {}),
-    });
+    tx.update(
+      scheduleRef,
+      claimsReservedSpot
+        ? { reservedSpots: reservedSpots.filter((s) => s !== confirmedSpotNumber) }
+        : {
+            bookedCount: schedule.bookedCount + 1,
+            ...(confirmedSpotNumber !== null ? { takenSpots: [...takenSpots, confirmedSpotNumber] } : {}),
+          },
+    );
+    if (claimsReservedSpot && confirmedSpotNumber !== null) {
+      tx.delete(spotNoteRef(tenantRef, scheduleId, confirmedSpotNumber));
+    }
 
     const bookingRef = tenantRef.collection("bookings").doc();
     tx.set(bookingRef, {

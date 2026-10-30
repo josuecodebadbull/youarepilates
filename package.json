@@ -2,12 +2,17 @@
   "name": "youarepilates",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:rewards": "npm --prefix functions run build && node --test tests/*.test.mjs",
+    "audit:rewards": "node --env-file=.env.local scripts/audit-rewards.cjs"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",
@@ -17,6 +22,7 @@
     "firebase-admin": "^12.6.0",
     "lucide-react": "^1.43.0",
     "next": "^14.2.18",
+    "qrcode": "^1.5.4",
     "radix-ui": "^1.6.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -29,6 +35,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.17.6",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",

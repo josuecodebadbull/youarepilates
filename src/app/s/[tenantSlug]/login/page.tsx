@@ -1,24 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-} from "firebase/auth";
-import { httpsCallable } from "firebase/functions";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 
 import { auth, functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { useTenant } from "@/lib/tenant/TenantProvider";
+import { currentLegalVersions, recordLegalAcceptance, usePlatformLegalDocs } from "@/lib/legal";
+import { InAppBrowserGate } from "@/components/student/InAppBrowserNotice";
 
 export default function StudentLoginPage() {
   const router = useRouter();
-  const { tenantId } = useTenant();
+  const { tenantId, tenant } = useTenant();
 
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const platformLegal = usePlatformLegalDocs();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -44,6 +46,14 @@ export default function StudentLoginPage() {
         const registerStudent = httpsCallable(functions, "registerStudent");
         await registerStudent({ tenantId, displayName });
         await credential.user.getIdToken(true);
+        // Proof of exactly which versions they agreed to. If this write fails the account
+        // still exists and the acceptance prompt asks again on the first screen.
+        await recordLegalAcceptance({
+          tenantId,
+          studentId: credential.user.uid,
+          versions: currentLegalVersions(tenant, platformLegal ?? null),
+          via: "signup",
+        }).catch(() => undefined);
       }
       router.back();
     } catch (err) {
@@ -56,19 +66,21 @@ export default function StudentLoginPage() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-4 flex gap-4 text-sm">
-        <button
-          onClick={() => setMode("login")}
-          className={mode === "login" ? "font-semibold" : "text-gray-500"}
-        >
+        <button onClick={() => setMode("login")} className={mode === "login" ? "font-semibold" : "text-gray-500"}>
           Ingresar
         </button>
-        <button
-          onClick={() => setMode("signup")}
-          className={mode === "signup" ? "font-semibold" : "text-gray-500"}
-        >
+        <button onClick={() => setMode("signup")} className={mode === "signup" ? "font-semibold" : "text-gray-500"}>
           Crear cuenta
         </button>
       </div>
+
+      <InAppBrowserGate
+        reason={
+          mode === "signup"
+            ? "Si creas tu cuenta aquí, tu sesión se queda dentro de esta app y al abrir la app del estudio desde tu navegador te pedirá entrar otra vez."
+            : "Si entras aquí, tu sesión se queda dentro de esta app. Desde tu navegador podrás instalar la app y recibir avisos."
+        }
+      />
 
       <form onSubmit={handleSubmit} className="space-y-3">
         {mode === "signup" && (
@@ -98,11 +110,33 @@ export default function StudentLoginPage() {
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
         />
 
+        {mode === "signup" && (
+          <label className="flex items-start gap-2 text-xs text-gray-600">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span>
+              He leído y acepto los{" "}
+              <Link href={`/s/${tenant.slug}/legal/terminos`} target="_blank" className="font-semibold underline">
+                términos y condiciones
+              </Link>{" "}
+              y el{" "}
+              <Link href={`/s/${tenant.slug}/legal/privacidad`} target="_blank" className="font-semibold underline">
+                aviso de privacidad
+              </Link>
+              .
+            </span>
+          </label>
+        )}
+
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (mode === "signup" && (!accepted || platformLegal === undefined))}
           className="w-full rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           style={{ backgroundColor: "var(--tenant-primary)" }}
         >

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { Suspense, type ReactNode } from "react";
 
@@ -9,6 +9,12 @@ import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useTenant } from "@/lib/tenant/TenantProvider";
 import { InstallAppPrompt } from "@/components/student/InstallAppPrompt";
+import { useInstallPrompt } from "@/components/pwa/useInstallPrompt";
+import { useInAppBrowser } from "@/lib/inAppBrowser";
+import { InAppBrowserBanner } from "@/components/student/InAppBrowserNotice";
+import { LegalAcceptanceGate } from "@/components/student/LegalAcceptanceGate";
+import { StudentNotificationBell } from "@/components/student/StudentNotifications";
+import { CELEBRATED_KINDS, anyRewardEnabled, useMyRewardEvents, useRewardsSettings } from "@/lib/rewards";
 
 function CalendarIcon({ active }: { active: boolean }) {
   return (
@@ -46,6 +52,16 @@ function TagIcon({ active }: { active: boolean }) {
   );
 }
 
+function TrophyIcon({ active }: { active: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
+      <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" strokeLinejoin="round" />
+      <path d="M8 6H5.5a1 1 0 0 0-1 1 3.5 3.5 0 0 0 3.5 3.5M16 6h2.5a1 1 0 0 1 1 1 3.5 3.5 0 0 1-3.5 3.5" />
+      <path d="M12 13v4M8.5 20h7M9.5 20l.5-3h4l.5 3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function PinIcon({ active }: { active: boolean }) {
   return (
     <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
@@ -55,22 +71,52 @@ function PinIcon({ active }: { active: boolean }) {
   );
 }
 
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function StudentShell({ children }: { children: ReactNode }) {
-  const { tenant } = useTenant();
+  const { tenant, tenantId } = useTenant();
   const { user } = useAuth();
+  const { settings: rewards } = useRewardsSettings(tenantId);
+  const rewardEvents = useMyRewardEvents(tenantId, user?.uid);
+  const showRewards = !!user && anyRewardEnabled(rewards);
+  const unseenRewards = rewardEvents.some((e) => CELEBRATED_KINDS.includes(e.kind) && !e.seenAt);
   const pathname = usePathname();
   const base = pathname.split("/").slice(0, 3).join("/");
   // The studio page is a two-column layout on desktop; the other screens are single
   // task-focused columns that would look stretched at full width.
   const isWide = pathname === `${base}/estudio`;
+  const router = useRouter();
+  const { ready, installed, canPrompt, install } = useInstallPrompt();
+  // Inside Instagram/Facebook the app can't be installed; InAppBrowserBanner covers it.
+  const inApp = useInAppBrowser();
+  const showInstall = ready && !installed && !inApp;
 
-  const navItems = [
-    { href: base, label: "Reservar", icon: CalendarIcon },
-    ...(user ? [{ href: `${base}/mis-clases`, label: "Mis clases", icon: TicketIcon }] : []),
-    { href: `${base}/precios`, label: "Precios", icon: TagIcon },
-    { href: `${base}/estudio`, label: "Estudio", icon: PinIcon },
-    ...(user ? [{ href: `${base}/perfil`, label: "Perfil", icon: UserIcon }] : []),
-  ];
+  // Opens the native install dialog where the browser has one; elsewhere (iOS Safari,
+  // desktop) brings up InstallAppPrompt's manual steps on the current screen.
+  function downloadApp() {
+    if (canPrompt) {
+      void install();
+      return;
+    }
+    router.push(`${pathname}?instalar=1`);
+  }
+
+  const navItems: { href: string; label: string; icon: typeof CalendarIcon; badge?: boolean; desktopOnly?: boolean }[] =
+    [
+      { href: base, label: "Reservar", icon: CalendarIcon },
+      ...(user ? [{ href: `${base}/mis-clases`, label: "Mis clases", icon: TicketIcon }] : []),
+      ...(showRewards ? [{ href: `${base}/premios`, label: "Premios", icon: TrophyIcon, badge: unseenRewards }] : []),
+      { href: `${base}/precios`, label: "Precios", icon: TagIcon },
+      // Six tabs don't fit a phone: with Premios, Estudio stays in the desktop menu only.
+      { href: `${base}/estudio`, label: "Estudio", icon: PinIcon, desktopOnly: showRewards },
+      ...(user ? [{ href: `${base}/perfil`, label: "Perfil", icon: UserIcon }] : []),
+    ];
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas pb-28 min-[900px]:pb-0">
@@ -79,15 +125,9 @@ export function StudentShell({ children }: { children: ReactNode }) {
           <Link href={base} className="flex min-w-0 items-center gap-2.5">
             {tenant.branding.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={tenant.branding.logoUrl}
-                alt={tenant.name}
-                className="h-[30px] w-auto mix-blend-multiply"
-              />
+              <img src={tenant.branding.logoUrl} alt={tenant.name} className="h-[30px] w-auto mix-blend-multiply" />
             ) : (
-              <span className="truncate font-display text-lg font-semibold tracking-tight text-ink">
-                {tenant.name}
-              </span>
+              <span className="truncate font-display text-lg font-semibold tracking-tight text-ink">{tenant.name}</span>
             )}
           </Link>
 
@@ -103,12 +143,22 @@ export function StudentShell({ children }: { children: ReactNode }) {
                   }`}
                 >
                   {item.label}
+                  {item.badge && <span className="ml-1.5 h-2 w-2 rounded-full bg-[#f43f5e]" aria-label="nuevo" />}
                 </Link>
               );
             })}
+            {showInstall && (
+              <button
+                onClick={downloadApp}
+                className="flex h-10 items-center rounded-full px-3.5 text-sm font-semibold text-ink-soft transition-colors hover:text-brand-700"
+              >
+                Bajar la app
+              </button>
+            )}
           </nav>
 
           <div className="flex items-center gap-2">
+            <StudentNotificationBell />
             {user ? (
               <button
                 onClick={() => signOut(auth)}
@@ -137,30 +187,52 @@ export function StudentShell({ children }: { children: ReactNode }) {
       <main className={`mx-auto w-full flex-1 px-5 ${isWide ? "max-w-[1160px]" : "max-w-3xl"}`}>
         <div className={isWide ? "pt-6 min-[900px]:pt-10 min-[900px]:pb-16" : "py-5"}>
           <Suspense fallback={null}>
+            <InAppBrowserBanner />
             <InstallAppPrompt />
           </Suspense>
           {children}
         </div>
       </main>
 
+      <LegalAcceptanceGate />
+
       <nav className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-canvas from-60% to-transparent px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5 min-[900px]:hidden">
-        <div className="flex gap-1 rounded-[22px] border border-ink/[0.08] bg-white p-1.5 shadow-[0_10px_30px_-10px_rgba(22,24,29,0.25)]">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-[3px] rounded-2xl text-[11px] font-semibold ${
-                  isActive ? "bg-ink text-white" : "text-[#6b6e76]"
-                }`}
-              >
-                <Icon active={isActive} />
-                {item.label}
-              </Link>
-            );
-          })}
+        <div className={`flex rounded-[22px] border border-ink/[0.08] bg-white p-1.5 shadow-[0_10px_30px_-10px_rgba(22,24,29,0.25)] ${showInstall ? "gap-0.5" : "gap-1"}`}>
+          {navItems
+            .filter((item) => !item.desktopOnly)
+            .map((item) => {
+              const isActive = pathname === item.href;
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-2xl font-semibold ${
+                    showInstall ? "text-[10px]" : "text-[11px]"
+                  } ${isActive ? "bg-ink text-white" : "text-[#6b6e76]"}`}
+                >
+                  <span className="relative flex">
+                    <Icon active={isActive} />
+                    {item.badge && (
+                      <span
+                        className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f43f5e]"
+                        aria-label="nuevo"
+                      />
+                    )}
+                  </span>
+                  {item.label}
+                </Link>
+              );
+            })}
+          {showInstall && (
+            <button
+              onClick={downloadApp}
+              className="flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-2xl text-[10px] font-semibold text-[#6b6e76]"
+            >
+              <DownloadIcon />
+              Bajar app
+            </button>
+          )}
         </div>
       </nav>
     </div>

@@ -1,5 +1,8 @@
 import Image from "next/image";
 
+import { presetAvatar, presetAvatarSrc } from "@/lib/avatars";
+import type { UserAvatar } from "@/lib/types/firestore";
+
 const PALETTE = [
   "bg-rose-500",
   "bg-orange-500",
@@ -24,7 +27,7 @@ function hashString(value: string): number {
 }
 
 function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   const first = parts[0]!.charAt(0);
   const last = parts.length > 1 ? parts[parts.length - 1]!.charAt(0) : "";
@@ -34,7 +37,11 @@ function initialsFor(name: string): string {
 interface AvatarProps {
   name: string;
   photoUrl?: string | null;
+  /** A student's chosen avatar; takes precedence over `photoUrl`. */
+  avatar?: UserAvatar | null;
   size?: number;
+  /** Extra classes for the built-in avatar image (e.g. the animations in globals.css). */
+  className?: string;
 }
 
 /**
@@ -42,7 +49,23 @@ interface AvatarProps {
  * with initials (same name always gets the same color) instead of a broken image or
  * a generic silhouette — no external avatar service, no extra network dependency.
  */
-export function Avatar({ name, photoUrl, size = 40 }: AvatarProps) {
+export function Avatar({ name, photoUrl, avatar, size = 40, className = "" }: AvatarProps) {
+  if (avatar?.kind === "preset" && presetAvatar(avatar.id)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- tiny static SVG, no optimization needed
+      <img
+        src={presetAvatarSrc(avatar.id)}
+        alt=""
+        aria-hidden
+        width={size}
+        height={size}
+        className={`shrink-0 rounded-full ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  if (avatar?.kind === "photo") photoUrl = avatar.url;
+
   if (photoUrl) {
     return (
       <Image

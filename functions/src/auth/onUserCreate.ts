@@ -1,24 +1,28 @@
 import * as functionsV1 from "firebase-functions/v1";
 
-import { adminAuth, adminDb } from "../lib/admin";
-import type { AuthClaims, UserDoc } from "../lib/types";
+import { adminDb } from "../lib/admin";
 
 /**
- * Runs right after Firebase Auth creates a new account (email/password or social).
- * Gives every user a safe default: student role, no tenant yet. `onboardTenant` (studio
- * owners) and `registerStudent` (students joining a specific studio) promote from here
- * by writing real custom claims once the caller tells us which tenant they belong to.
+ * Runs right after Firebase Auth creates a new account (email/password or social) and
+ * makes sure the user doc has its base fields.
+ *
+ * It races with `registerStudent` / `onboardTenant`, which the signup page calls right
+ * away — so it must only FILL IN what's missing, never overwrite. (It used to set
+ * `tenantId: null`, `displayName: ""` and reset the custom claims; when it landed second
+ * it silently detached new students from their studio.) It no longer touches custom
+ * claims at all: a user with no claims is already treated as "student, no studio".
  */
 export const onUserCreate = functionsV1.auth.user().onCreate(async (user) => {
-  const defaultClaims: AuthClaims = { tenantId: null, role: "student", branchIds: [] };
-  await adminAuth.setCustomUserClaims(user.uid, defaultClaims);
-
-  const userDoc: UserDoc = {
-    email: user.email ?? "",
-    displayName: user.displayName ?? "",
-    role: "student",
-    tenantId: null,
-    validatedBasicClasses: 0,
-  };
-  await adminDb.collection("users").doc(user.uid).set(userDoc, { merge: true });
+  const ref = adminDb.collection("users").doc(user.uid);
+  await adminDb.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data() ?? {};
+    const missing: Record<string, unknown> = {};
+    if (current.email === undefined) missing.email = user.email ?? "";
+    if (current.displayName === undefined) missing.displayName = user.displayName ?? "";
+    if (current.phone === undefined) missing.phone = user.phoneNumber ?? "";
+    if (current.role === undefined) missing.role = "student";
+    if (current.tenantId === undefined) missing.tenantId = null;
+    if (current.validatedBasicClasses === undefined) missing.validatedBasicClasses = 0;
+    if (Object.keys(missing).length > 0) tx.set(ref, missing, { merge: true });
+  });
 });

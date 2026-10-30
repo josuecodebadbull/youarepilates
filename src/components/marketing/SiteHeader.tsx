@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
+
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <span
@@ -41,6 +43,9 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-1.5">
+          <InstallAdminButton className="flex h-[42px] items-center gap-2 rounded-full border border-ink/[0.14] bg-white px-4 text-sm font-semibold text-ink hover:border-brand-700 hover:text-brand-700">
+            Bajar la app
+          </InstallAdminButton>
           <Link href="/login" className="flex h-[42px] items-center px-3.5 text-sm font-semibold text-ink hover:text-brand-700">
             Entrar
           </Link>

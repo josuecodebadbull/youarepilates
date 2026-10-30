@@ -2,7 +2,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 import { adminAuth, adminDb, Timestamp } from "../lib/admin";
 import { DEFAULT_WAIVER_TEXT } from "../lib/defaultWaiver";
-import type { AuthClaims, TenantDoc } from "../lib/types";
+import { DEFAULT_MIN_BOOKING_HOURS, type AuthClaims, type TenantDoc } from "../lib/types";
 
 interface OnboardTenantInput {
   studioName: string;
@@ -59,7 +59,12 @@ export const onboardTenant = onCall<OnboardTenantInput>(async (request) => {
     name: studioName,
     slug,
     branding: { logoUrl: null, primaryHex: "#1f2937", secondaryHex: "#6b7280" },
-    settings: { cancelWindowHours: 2, lateCancelPenaltyCredits: 1, minBasicClassesForAdvanced: 8 },
+    settings: {
+      cancelWindowHours: 2,
+      lateCancelPenaltyCredits: 1,
+      minBasicClassesForAdvanced: 8,
+      minBookingHours: DEFAULT_MIN_BOOKING_HOURS,
+    },
     subscriptionStatus: "active",
     createdAt: Timestamp.now(),
     waiver: { text: DEFAULT_WAIVER_TEXT, version: 1 },

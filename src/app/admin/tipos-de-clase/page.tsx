@@ -187,7 +187,7 @@ function ClassTypeSheet({
       setDeleteState(
         upcoming > 0
           ? {
-              blocked: `Tiene ${upcoming} ${upcoming === 1 ? "clase programada" : "clases programadas"}. Podrás eliminarlo cuando ya no tenga clases próximas.`,
+              blocked: `Tiene ${upcoming} ${upcoming === 1 ? "clase programada" : "clases programadas"}. Cancélalas en Horarios (abre la clase → “Cancelar clase”) y después podrás eliminarlo.`,
             }
           : "confirm",
       );

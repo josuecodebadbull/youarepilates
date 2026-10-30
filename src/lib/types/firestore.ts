@@ -9,7 +9,7 @@ export type UserRole =
 
 export type SubscriptionStatus = "active" | "past_due" | "canceled";
 export type ScheduleStatus = "scheduled" | "in_progress" | "completed" | "canceled";
-export type BookingStatus = "confirmed" | "attended" | "no_show" | "canceled" | "canceled_late";
+export type BookingStatus = "confirmed" | "attended" | "no_show" | "canceled" | "canceled_late" | "pending_payment";
 export type PassStatus = "active" | "depleted" | "expired";
 export type ClassLevel = "basico" | "intermedio" | "avanzado" | "embarazo_postparto";
 
@@ -19,6 +19,9 @@ export interface AuthClaims {
   role: UserRole;
   branchIds: string[];
 }
+
+/** Booking cutoff when a studio hasn't chosen one (Admin → Configuración). */
+export const DEFAULT_MIN_BOOKING_HOURS = 1;
 
 export interface TenantDoc {
   name: string;
@@ -32,8 +35,14 @@ export interface TenantDoc {
     cancelWindowHours: number;
     lateCancelPenaltyCredits: number;
     minBasicClassesForAdvanced: number;
+    /** Students can't book (or join the waitlist) closer than this many hours to the class.
+     * Missing = DEFAULT_MIN_BOOKING_HOURS; 0 = no limit. Staff bookings are never limited. */
+    minBookingHours?: number;
   };
   subscriptionStatus: SubscriptionStatus;
+  /** Why the platform team set the current status (shown to the owner when suspended). */
+  statusNote?: string | null;
+  statusChangedAt?: Timestamp;
   createdAt: Timestamp;
   /**
    * Liability waiver text and its version. `version` increments every time the owner
@@ -48,12 +57,88 @@ export interface TenantDoc {
     version: number;
   };
   /**
+   * The studio's own privacy notice / terms. Students only see them while `published`;
+   * otherwise they get the platform default (`platformSettings/legalDocs`). Optional —
+   * always resolve through `resolveLegalDoc` (src/lib/legal.ts).
+   */
+  legal?: {
+    privacy?: TenantLegalDoc;
+    terms?: TenantLegalDoc;
+  };
+  /**
    * Studio-wide info shown on the student PWA's "Estudio" page: description, hero
    * image, contact/social links, amenities and policies. Optional because tenants
    * created before this feature existed don't have it yet — always read through
    * `DEFAULT_TENANT_PROFILE` (src/lib/tenantProfile.ts) rather than assuming it exists.
    */
   profile?: TenantProfile;
+  /**
+   * Where students send money for a package (bank transfer) and the WhatsApp that
+   * receives receipts. Shown on the student "Precios" checkout. Optional: tenants
+   * that haven't filled it in only get "pay at the front desk".
+   */
+  paymentInfo?: TenantPaymentInfo;
+  /**
+   * The studio's own image (rules, what to bring…) shown in the "reserva confirmada"
+   * email, uploaded from Admin → Correos. Lives under the public `branding/` folder.
+   */
+  bookingEmailImageUrl?: string | null;
+}
+
+export type LegalDocKind = "privacy" | "terms";
+
+/** A studio's own legal document: pasted text or an uploaded PDF (`format` says which one shows). */
+export interface TenantLegalDoc {
+  format: "text" | "pdf";
+  text: string;
+  fileUrl: string | null;
+  /** Storage path of the PDF, kept so a replaced file can be deleted. */
+  filePath: string | null;
+  fileName: string | null;
+  /** Draft (false) or live in the student app (true). */
+  published: boolean;
+  /** Bumped when staff ask students to accept it again; acceptances are tied to it. */
+  version: number;
+  updatedAt: Timestamp;
+}
+
+/**
+ * One immutable record per acceptance of the studio's privacy notice + terms — proof of
+ * exactly which versions a student agreed to, and when. Never updated or deleted; the
+ * newest record per student is the one that counts.
+ */
+export interface LegalAcceptanceDoc {
+  studentId: string;
+  /** Version keys as produced by `resolveLegalDoc` (e.g. "platform-2", "studio-1"). */
+  privacy: string;
+  terms: string;
+  acceptedAt: Timestamp;
+  /** Where it happened: at account creation or on the prompt shown when a version changed. */
+  via: "signup" | "prompt";
+  userAgent: string;
+}
+
+/** The platform-wide default for one legal document, managed from /superadmin/legal. */
+export interface PlatformLegalDoc {
+  text: string;
+  version: number;
+  updatedAt: Timestamp;
+}
+
+/** `platformSettings/legalDocs`: a doc missing here falls back to the built-in template. */
+export type PlatformLegalDocs = Partial<Record<LegalDocKind, PlatformLegalDoc>>;
+
+export interface TenantPaymentInfo {
+  bankName: string;
+  accountHolder: string;
+  /** 18-digit CLABE (Mexico) — what most people use to transfer. */
+  clabe: string;
+  /** Debit card number, for OXXO / card-to-card deposits. Optional. */
+  cardNumber: string;
+  /** Digits only; receives receipts sent by WhatsApp. Falls back to profile.whatsapp. */
+  whatsapp: string;
+  /** Free text: "Pon tu folio en el concepto", "También aceptamos efectivo en recepción"… */
+  notes: string;
 }
 
 export interface TenantProfile {
@@ -139,6 +224,23 @@ export interface ScheduleDoc {
   status: ScheduleStatus;
   /** Spot numbers already claimed by a confirmed booking — lets students pick a free one. */
   takenSpots: number[];
+  /** Beds staff set aside without a student (see the setSpotReservation function). Each one
+   * is also in `takenSpots` and counted in `bookedCount`, so students see it as taken. */
+  reservedSpots?: number[];
+  /** Set when staff canceled the class (see the cancelSchedule function). */
+  canceledAt?: Timestamp | null;
+  cancelReason?: string | null;
+}
+
+/** Staff-only note on a bed set aside without a student (see the setSpotReservation function): who it is for and
+ * where they come from. Lives outside the schedule because schedules are publicly readable.
+ * Doc id: `${scheduleId}_${spotNumber}`. */
+export interface SpotNoteDoc {
+  scheduleId: string;
+  spotNumber: number;
+  note: string;
+  updatedBy: string;
+  updatedAt: Timestamp;
 }
 
 export interface BookingDoc {
@@ -149,10 +251,23 @@ export interface BookingDoc {
   passUsedId: string;
   createdAt: Timestamp;
   canceledAt: Timestamp | null;
+  /** Who canceled it (the student herself, or staff from the panel). */
+  canceledBy?: string;
   /** Set when staff booked on the student's behalf. */
   bookedBy?: string;
   /** Restrictions the admin knowingly bypassed (e.g. "no_credits", "waiver", "advanced_level"). */
   overrides?: string[];
+  /** Set when the booking came from the waitlist (a spot opened up), not a direct booking. */
+  promotedFromWaitlist?: boolean;
+  /** Set when staff canceled the whole class (credit refunded in full). */
+  canceledByStudio?: boolean;
+  /**
+   * `pending_payment` bookings are a seat held for a student without credits while their
+   * package purchase is reviewed. The seat counts toward capacity until it's confirmed
+   * (charged from the new pass) or released (payment rejected/canceled, or it expired).
+   */
+  holdPurchaseIntentId?: string | null;
+  holdExpiresAt?: Timestamp | null;
 }
 
 export interface WaitlistEntryDoc {
@@ -169,6 +284,8 @@ export interface PackageDoc {
   price: number;
   validityDays: number;
   active: boolean;
+  /** false = clase suelta / de prueba: no cuenta para Ritmo, Flow ni Club. Undefined = true. */
+  rewardsEligible?: boolean;
 }
 
 export interface StudentPassDoc {
@@ -178,6 +295,122 @@ export interface StudentPassDoc {
   remainingCredits: number;
   expiresAt: Timestamp;
   status: PassStatus;
+  /** Optional: passes created before the finance module don't have these. */
+  createdAt?: Timestamp;
+  /** What the student paid for this pass (0 = courtesy); used to value unused credits. */
+  pricePaid?: number;
+  saleId?: string | null;
+  // ── Rewards (written by Cloud Functions; see functions/src/rewards). ──
+  depletedAt?: Timestamp | null;
+  lastClassAt?: Timestamp | null;
+  ritmoEarned?: boolean;
+  ritmoBonus?: number;
+  ritmoAppliedPassId?: string | null;
+  /** Bonus credits added on creation (already included in initialCredits). */
+  bonusCredits?: number;
+  /** MXN discounted by "Flow" when it was bought. */
+  flowDiscount?: number;
+  /** 1..cycles: position in the Club streak. */
+  clubCycle?: number;
+  /** Snapshot of the package's rewardsEligible at purchase time. Undefined = true. */
+  rewardsEligible?: boolean;
+}
+
+/** tenants/{t}/settings/rewards — the studio's three reward campaigns. */
+export interface RewardsSettingsDoc {
+  ritmo: {
+    enabled: boolean;
+    name: string;
+    bonusCredits: number;
+    /** "expiry": finish before the package expires. "days" (default): finish by `goalDaysByPackage`. */
+    goalMode?: "days" | "expiry";
+    goalDaysByPackage: Record<string, number>;
+    /** Packages that take part. Undefined = every package that counts for rewards. */
+    packageIds?: string[];
+  };
+  flow: {
+    enabled: boolean;
+    name: string;
+    /** "percent" (default): `discountPct` off any package. "amount": fixed MXN per package. */
+    discountType?: "percent" | "amount";
+    discountPct: number;
+    amountByPackage?: Record<string, number>;
+    noticeDays: number;
+    packageIds?: string[];
+  };
+  club: { enabled: boolean; name: string; cycles: number; reward: string; unitCost: number; packageIds?: string[] };
+  updatedAt?: Timestamp;
+  updatedBy?: string;
+}
+
+export type RewardEventKind =
+  | "ritmo_earned"
+  | "ritmo_applied"
+  | "flow_discount"
+  | "club_completed"
+  | "club_reset"
+  | "club_delivered";
+
+/** tenants/{t}/rewardEvents/{id} — append-only rewards ledger (server-written). */
+export interface RewardEventDoc {
+  studentId: string;
+  passId: string;
+  kind: RewardEventKind;
+  /** Credits (ritmo) or MXN (flow, club cost). */
+  value: number;
+  at: Timestamp;
+  label: string;
+  seenAt: Timestamp | null;
+  deliveredAt?: Timestamp | null;
+  deliveredBy?: string | null;
+}
+
+/**
+ * Audit record of a manual change to a pass's remaining credits by staff — e.g. a class
+ * the student took before being registered. Written once, never edited.
+ */
+export interface CreditAdjustmentDoc {
+  studentId: string;
+  passId: string;
+  packageName: string;
+  /** Signed: -1 means one credit was taken away. */
+  delta: number;
+  before: number;
+  after: number;
+  /** Set when the adjustment also moved the pass's expiry (vigencia). */
+  expiresBefore?: Timestamp;
+  expiresAfter?: Timestamp;
+  reason: string;
+  by: string;
+  byName: string;
+  at: Timestamp;
+}
+
+export type PaymentMethod = "cash" | "transfer" | "card" | "courtesy";
+
+/**
+ * One money-in event: a package sold at the counter or a confirmed app purchase.
+ * The finance dashboard reads this ledger. Written once, never edited — owner-only reads.
+ */
+export interface SaleDoc {
+  studentId: string;
+  packageId: string;
+  packageName: string;
+  credits: number;
+  /** MXN, as charged (0 for a courtesy). */
+  amount: number;
+  method: PaymentMethod;
+  source: "counter" | "app";
+  branchId: string | null;
+  passId: string;
+  purchaseIntentId: string | null;
+  soldAt: Timestamp;
+  soldBy: string;
+  /** Package list price and the "Flow" renewal discount (amount = listPrice − flowDiscount). */
+  listPrice?: number;
+  flowDiscount?: number;
+  /** Corrections of `method` after the sale (Pagos/Finanzas → editar forma de pago). */
+  methodChanges?: { from: PaymentMethod | null; to: PaymentMethod; by: string; at: Timestamp }[];
 }
 
 export interface EmergencyContact {
@@ -197,7 +430,15 @@ export interface UserDoc {
   validatedBasicClasses: number;
   /** `false` for a profile the studio created by hand (no Firebase Auth user yet). Absent = real account. */
   hasAccount?: boolean;
+  /** Chosen by the student in their Perfil. Absent/null = colored initials. */
+  avatar?: UserAvatar | null;
 }
+
+export type UserAvatar =
+  /** One of the built-in illustrations (see src/lib/avatars.ts). */
+  | { kind: "preset"; id: string }
+  /** Their own photo, always at tenants/{tenantId}/avatars/{uid} (enforced by the rules). */
+  | { kind: "photo"; url: string; path: string };
 
 /** One immutable record per signature — the audit trail proving a student accepted a
  * specific version of the tenant's liability waiver, and when. Never updated or deleted. */
@@ -208,7 +449,8 @@ export interface WaiverSignatureDoc {
   signedAt: Timestamp;
 }
 
-export type PurchaseIntentStatus = "pending" | "paid" | "failed";
+/** "canceled": the student withdrew the request before it was reviewed. */
+export type PurchaseIntentStatus = "pending" | "paid" | "failed" | "canceled";
 
 /**
  * A student's self-serve "quiero comprar este paquete" request. No real payment gateway
@@ -226,4 +468,83 @@ export interface PurchaseIntentDoc {
   validityDays: number;
   status: PurchaseIntentStatus;
   createdAt: Timestamp;
+  /** Storage path of the transfer receipt the student uploaded (tenants/{t}/receipts/{uid}/…). */
+  receiptPath?: string | null;
+  receiptUrl?: string | null;
+  receiptUploadedAt?: Timestamp | null;
+  /** When staff confirmed/rejected it, or the student canceled it. */
+  resolvedAt?: Timestamp | null;
+  /** Set on confirmation: the ledger entry and how it was paid. */
+  saleId?: string | null;
+  paymentMethod?: PaymentMethod | null;
+  /** Set when this purchase pays for a class seat held while payment is reviewed. */
+  holdBookingId?: string | null;
+  holdScheduleId?: string | null;
+  /** e.g. "Reformer Intermedio · jueves 25 sep, 08:00" — shown to student and admin. */
+  holdLabel?: string | null;
+  holdExpiresAt?: Timestamp | null;
+  holdStatus?: "held" | "confirmed" | "released" | null;
+  /** Package list price and the "Flow" discount the server applied (`price` = what to pay). */
+  listPrice?: number;
+  flowDiscount?: number;
+  /** Set on confirmation. */
+  passId?: string | null;
+}
+
+/** Each email the app sends, grouped the way the owner switches them on/off in Admin → Correos. */
+export type EmailKind = "bookingConfirmed" | "paymentReceived" | "paymentResult" | "classCanceled" | "ownerAlerts";
+
+/**
+ * tenants/{t}/emailConfig/settings — the studio's email sender (its own Gmail). Written
+ * only by Cloud Functions; the app password is never here (it's encrypted server-side).
+ */
+export interface EmailSettingsDoc {
+  connected: boolean;
+  gmailUser: string;
+  fromName: string;
+  replyTo: string;
+  kinds: Partial<Record<EmailKind, boolean>>;
+  connectedAt: Timestamp | null;
+  connectedBy: string | null;
+  lastSentAt: Timestamp | null;
+  lastError: { message: string; at: Timestamp } | null;
+}
+
+// ── The studio's subscription to the platform (mirrors functions/src/lib/types.ts) ──
+
+/** platformBilling/settings — where studios transfer their subscription. */
+export type PlatformBillingSettingsDoc = TenantPaymentInfo;
+
+/** tenantBilling/{tenantId} */
+export interface TenantBillingDoc {
+  planName?: string;
+  /** MXN per month. */
+  monthlyPrice?: number;
+  /** Last paid day, YYYY-MM-DD (Mexico City). */
+  paidUntil: string | null;
+  updatedAt: Timestamp;
+  updatedBy: string | null;
+}
+
+export type PlatformPaymentStatus = "pending" | "approved" | "rejected";
+export type PlatformPaymentMethod = "transfer" | "cash" | "other";
+
+/** platformPayments/{id} */
+export interface PlatformPaymentDoc {
+  tenantId: string;
+  tenantName: string;
+  amount: number;
+  months: number;
+  method: PlatformPaymentMethod;
+  status: PlatformPaymentStatus;
+  receiptPath: string | null;
+  note: string;
+  source: "studio" | "platform";
+  createdAt: Timestamp;
+  createdBy: string;
+  createdByName: string;
+  reviewedAt: Timestamp | null;
+  reviewedBy: string | null;
+  rejectReason: string | null;
+  paidUntil: string | null;
 }

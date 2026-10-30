@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { httpsCallable } from "firebase/functions";
 
 import { functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { Button } from "@/components/ui/Button";
 import { sheetInputClass } from "@/components/ui/FormField";
 

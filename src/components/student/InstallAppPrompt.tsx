@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 
 import { useInstallPrompt } from "@/components/pwa/useInstallPrompt";
+import { useInAppBrowser } from "@/lib/inAppBrowser";
 
 const DISMISS_KEY = "yap-install-dismissed";
 
@@ -19,6 +20,8 @@ export function InstallAppPrompt() {
   const searchParams = useSearchParams();
   const forced = searchParams.get("instalar") === "1";
   const { installed, canPrompt, ios, install } = useInstallPrompt();
+  // Inside Instagram/Facebook the app can't be installed; InAppBrowserBanner covers it.
+  const inApp = useInAppBrowser();
   const [dismissed, setDismissed] = useState(true);
   const [showIosSteps, setShowIosSteps] = useState(false);
 
@@ -43,7 +46,7 @@ export function InstallAppPrompt() {
   const visible = !installed && (forced || (!dismissed && (canPrompt || ios)));
   const installEvent = canPrompt;
 
-  if (!visible) return null;
+  if (!visible || inApp) return null;
 
   return (
     <div className="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">

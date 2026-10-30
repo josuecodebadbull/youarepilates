@@ -1,28 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
+import { collection, doc, getDoc, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { Archive, CalendarDays } from "lucide-react";
 
 import { db, functions } from "@/lib/firebase/client";
+import { httpsCallable } from "@/lib/firebase/callable";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useTenant } from "@/lib/tenant/TenantProvider";
-import type {
-  BookingDoc,
-  BookingStatus,
-  ClassTypeDoc,
-  InstructorDoc,
-  ScheduleDoc,
-} from "@/lib/types/firestore";
+import type { BookingDoc, BookingStatus, ClassTypeDoc, InstructorDoc, ScheduleDoc } from "@/lib/types/firestore";
 import { ClassCard } from "@/components/student/ClassCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -37,19 +24,42 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
   no_show: "No asististe",
   canceled: "Cancelada",
   canceled_late: "Cancelada fuera de tiempo",
+  pending_payment: "Apartada · falta confirmar tu pago",
 };
+
+/** History label, with the cases the plain status doesn't explain. */
+function historyLabel(booking: BookingDoc) {
+  if (booking.canceledByStudio) {
+    return booking.passUsedId ? "Cancelada por el estudio · crédito devuelto" : "Cancelada por el estudio";
+  }
+  if (booking.status === "canceled" && booking.holdPurchaseIntentId && !booking.passUsedId) {
+    return "Apartado liberado · el pago no se confirmó a tiempo";
+  }
+  return STATUS_LABELS[booking.status];
+}
 
 function isToday(date: Date): boolean {
   const now = new Date();
   return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+    date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
   );
 }
 
+function hoursLabel(hours: number) {
+  return hours === 1 ? "1 hora" : `${hours} horas`;
+}
+
+/** "hoy 5:00 p.m." / "mar 3 nov, 7:00 a.m." — the last moment to cancel and get the credit back. */
+function cancelDeadline(schedule: ScheduleDoc, hours: number) {
+  const deadline = new Date(schedule.startAt.toMillis() - hours * 60 * 60 * 1000);
+  const time = deadline.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+  return isToday(deadline)
+    ? `hoy ${time}`
+    : `${deadline.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+}
+
 export default function MisClasesPage() {
-  const { tenantId } = useTenant();
+  const { tenantId, tenant } = useTenant();
   const { user } = useAuth();
   const [tab, setTab] = useState<"proximas" | "historial">("proximas");
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -101,8 +111,18 @@ export default function MisClasesPage() {
     });
   }, [bookings, schedules, tenantId]);
 
-  async function handleCancel(bookingId: string) {
-    if (!window.confirm("¿Seguro que quieres cancelar esta reserva?")) return;
+  const cancelWindowHours = tenant.settings.cancelWindowHours ?? 0;
+
+  /** Same rule as cancelBookingSession: on time = at least `cancelWindowHours` before the class. */
+  function cancelsOnTime(schedule: ScheduleDoc) {
+    return schedule.startAt.toMillis() - Date.now() >= cancelWindowHours * 60 * 60 * 1000;
+  }
+
+  async function handleCancel(bookingId: string, schedule: ScheduleDoc) {
+    const message = cancelsOnTime(schedule)
+      ? "¿Cancelar esta reserva? Tu crédito regresa a tu paquete."
+      : `Faltan menos de ${hoursLabel(cancelWindowHours)} para tu clase: si cancelas ahora no recuperas tu crédito. ¿Cancelar de todos modos?`;
+    if (!window.confirm(message)) return;
     setError(null);
     setCancelingId(bookingId);
     try {
@@ -119,8 +139,8 @@ export default function MisClasesPage() {
     return <p className="text-sm text-gray-500">Inicia sesión para ver tus clases.</p>;
   }
 
-  const upcoming = bookings.filter((b) => b.status === "confirmed");
-  const history = bookings.filter((b) => b.status !== "confirmed");
+  const upcoming = bookings.filter((b) => b.status === "confirmed" || b.status === "pending_payment");
+  const history = bookings.filter((b) => b.status !== "confirmed" && b.status !== "pending_payment");
   const visible = tab === "proximas" ? upcoming : history;
 
   return (
@@ -158,7 +178,7 @@ export default function MisClasesPage() {
               <div key={booking.id} className="rounded-xl border border-gray-200 bg-white p-4">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium text-gray-900">{classType?.name ?? "Clase"}</p>
-                  <span className="text-xs font-medium text-gray-500">{STATUS_LABELS[booking.status]}</span>
+                  <span className="text-xs font-medium text-gray-500">{historyLabel(booking)}</span>
                 </div>
                 <p className="mt-0.5 text-sm text-gray-500">
                   {startAt.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
@@ -174,22 +194,39 @@ export default function MisClasesPage() {
                 classType={classType}
                 instructor={instructor}
                 action={
-                  <Button
-                    variant="secondary"
-                    className="px-3 py-1.5 text-xs"
-                    disabled={cancelingId === booking.id}
-                    onClick={() => handleCancel(booking.id)}
-                  >
-                    {cancelingId === booking.id ? "Cancelando..." : "Cancelar"}
-                  </Button>
+                  booking.status === "pending_payment" ? (
+                    <Link
+                      href={`/s/${tenant.slug}/precios${
+                        booking.holdPurchaseIntentId ? `?pagar=${booking.holdPurchaseIntentId}` : ""
+                      }`}
+                      className="shrink-0 rounded-lg bg-amber-50 px-3 py-1.5 text-right text-xs font-semibold text-amber-800"
+                    >
+                      Apartada
+                      <span className="block font-medium opacity-80">Ver mi pago</span>
+                    </Link>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      className="px-3 py-1.5 text-xs"
+                      disabled={cancelingId === booking.id}
+                      onClick={() => handleCancel(booking.id, schedule)}
+                    >
+                      {cancelingId === booking.id ? "Cancelando..." : "Cancelar"}
+                    </Button>
+                  )
                 }
               />
-              {isToday(startAt) && (
+              {booking.status === "confirmed" && cancelWindowHours > 0 && (
+                <p className={`px-1 text-xs ${cancelsOnTime(schedule) ? "text-gray-500" : "font-medium text-amber-700"}`}>
+                  {cancelsOnTime(schedule)
+                    ? `Cancela sin costo hasta ${hoursLabel(cancelWindowHours)} antes (${cancelDeadline(schedule, cancelWindowHours)}).`
+                    : `Ya pasó el límite para cancelar sin costo (${hoursLabel(cancelWindowHours)} antes): si cancelas no recuperas tu crédito.`}
+                </p>
+              )}
+              {isToday(startAt) && booking.status === "confirmed" && (
                 <div className="rounded-xl border border-dashed border-gray-300 bg-white p-3 text-center">
                   <p className="text-xs text-gray-500">Código de check-in de hoy</p>
-                  <p className="font-mono text-lg font-bold tracking-widest">
-                    {booking.id.slice(0, 8).toUpperCase()}
-                  </p>
+                  <p className="font-mono text-lg font-bold tracking-widest">{booking.id.slice(0, 8).toUpperCase()}</p>
                 </div>
               )}
             </div>

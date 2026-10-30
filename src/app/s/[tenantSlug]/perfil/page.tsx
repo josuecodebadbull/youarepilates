@@ -2,17 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  query,
-  Timestamp,
-  updateDoc,
-  where,
-} from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, onSnapshot, query, Timestamp, updateDoc, where } from "firebase/firestore";
 import { ArrowRight, CalendarDays, CheckCircle2, Ticket } from "lucide-react";
 
 import { db } from "@/lib/firebase/client";
@@ -29,6 +19,8 @@ import type {
   WaiverSignatureDoc,
 } from "@/lib/types/firestore";
 import { Button } from "@/components/ui/Button";
+import { PurchaseNotices, useMyPurchases } from "@/components/student/PurchaseNotices";
+import { AvatarPicker } from "@/components/student/AvatarPicker";
 import { FormField, inputClass } from "@/components/ui/FormField";
 
 interface Pass extends StudentPassDoc {
@@ -43,6 +35,7 @@ export default function PerfilPage() {
   const [passes, setPasses] = useState<Pass[]>([]);
   const [profile, setProfile] = useState<UserDoc | null>(null);
   const [signature, setSignature] = useState<WaiverSignatureDoc | null | undefined>(undefined);
+  const purchases = useMyPurchases(tenantId, user?.uid);
 
   useEffect(() => {
     if (!user) return;
@@ -87,12 +80,27 @@ export default function PerfilPage() {
   }
 
   const totalCredits = passes.reduce((sum, pass) => sum + pass.remainingCredits, 0);
-  const nextExpiring = passes
-    .slice()
-    .sort((a, b) => a.expiresAt.toMillis() - b.expiresAt.toMillis())[0];
+  const nextExpiring = passes.slice().sort((a, b) => a.expiresAt.toMillis() - b.expiresAt.toMillis())[0];
 
   return (
     <div className="space-y-6 pb-6">
+      <section className="flex items-center gap-4">
+        <AvatarPicker
+          tenantId={tenantId}
+          userId={user.uid}
+          name={profile?.displayName || user.displayName || user.email || ""}
+          avatar={profile?.avatar}
+        />
+        <div className="min-w-0">
+          <p className="truncate text-lg font-bold text-gray-900">
+            {profile?.displayName || user.displayName || "Mi perfil"}
+          </p>
+          <p className="truncate text-sm text-gray-500">{profile?.email || user.email}</p>
+        </div>
+      </section>
+
+      <PurchaseNotices purchases={purchases} preciosHref={`${base}/precios`} />
+
       <section className="rounded-xl border border-gray-200 bg-white p-5">
         <p className="text-sm text-gray-500">Mis créditos</p>
         <p className="mt-1 text-4xl font-bold text-gray-900">{totalCredits}</p>
@@ -108,9 +116,7 @@ export default function PerfilPage() {
               {pass.expiresAt.toDate().toLocaleDateString("es-MX")}
             </li>
           ))}
-          {passes.length === 0 && (
-            <li className="text-sm text-gray-500">No tienes paquetes activos.</li>
-          )}
+          {passes.length === 0 && <li className="text-sm text-gray-500">No tienes paquetes activos.</li>}
         </ul>
 
         {totalCredits === 0 && (
@@ -140,6 +146,15 @@ export default function PerfilPage() {
       )}
 
       {profile && <PersonalInfoForm userId={user.uid} profile={profile} />}
+
+      <nav className="flex flex-wrap justify-center gap-x-5 gap-y-1 pt-2 text-xs text-gray-500">
+        <Link href={`${base}/legal/privacidad`} className="underline">
+          Aviso de privacidad
+        </Link>
+        <Link href={`${base}/legal/terminos`} className="underline">
+          Términos y condiciones
+        </Link>
+      </nav>
     </div>
   );
 }
@@ -182,9 +197,7 @@ function NextClassCard({
       const withSchedules = await Promise.all(
         bookings.map(async (booking) => {
           const scheduleSnap = await getDoc(doc(db, "tenants", tenantId, "schedules", booking.scheduleId));
-          return scheduleSnap.exists()
-            ? { bookingId: booking.id, schedule: scheduleSnap.data() as ScheduleDoc }
-            : null;
+          return scheduleSnap.exists() ? { bookingId: booking.id, schedule: scheduleSnap.data() as ScheduleDoc } : null;
         }),
       );
 
@@ -290,8 +303,8 @@ function WaiverSection({
           <CheckCircle2 className="h-4 w-4" strokeWidth={2} /> Carta responsiva firmada
         </p>
         <p className="mt-1 text-sm text-brand-800">
-          Firmada por {signature.fullNameTyped} el{" "}
-          {signature.signedAt.toDate().toLocaleDateString("es-MX")} (versión {signature.version}).
+          Firmada por {signature.fullNameTyped} el {signature.signedAt.toDate().toLocaleDateString("es-MX")} (versión{" "}
+          {signature.version}).
         </p>
       </section>
     );
@@ -320,9 +333,7 @@ function WaiverSection({
   return (
     <section className="rounded-xl border border-amber-200 bg-amber-50 p-5">
       <p className="font-semibold text-amber-900">Carta responsiva pendiente de firmar</p>
-      <p className="mt-1 text-sm text-amber-800">
-        Debes leerla y firmarla antes de poder reservar una clase.
-      </p>
+      <p className="mt-1 text-sm text-amber-800">Debes leerla y firmarla antes de poder reservar una clase.</p>
 
       {!expanded ? (
         <Button onClick={() => setExpanded(true)} className="mt-3">
@@ -396,10 +407,7 @@ function PersonalInfoForm({ userId, profile }: { userId: string; profile: UserDo
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-4 rounded-xl border border-gray-200 bg-white p-5"
-    >
+    <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
       <h2 className="font-semibold text-gray-900">Mi información</h2>
 
       <FormField label="Nombre completo" htmlFor="profile-name">
