@@ -8,9 +8,11 @@ export async function GET(_request: Request, { params }: { params: { tenantSlug:
     return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
   }
 
+  const { appName, appIcon } = tenant.data.branding;
+  const name = appName?.trim() || tenant.data.name;
   const manifest = {
-    name: tenant.data.name,
-    short_name: tenant.data.name,
+    name,
+    short_name: name,
     id: `/s/${params.tenantSlug}`,
     lang: "es",
     start_url: `/s/${params.tenantSlug}`,
@@ -19,11 +21,18 @@ export async function GET(_request: Request, { params }: { params: { tenantSlug:
     orientation: "portrait",
     background_color: "#ffffff",
     theme_color: tenant.data.branding.primaryHex,
-    icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
+    // The studio's own icon (Admin → Perfil del estudio), else the platform's.
+    icons: appIcon
+      ? [
+          { src: appIcon.url192, sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: appIcon.url512, sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: appIcon.maskable512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ]
+      : [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
   };
 
   return NextResponse.json(manifest, {

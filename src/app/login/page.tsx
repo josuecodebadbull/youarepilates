@@ -97,8 +97,8 @@ function LoginForm() {
 
         <p className="mt-6 text-center text-sm text-ink-soft">
           ¿No tienes un estudio todavía?{" "}
-          <Link href="/onboarding" className="font-semibold text-ink hover:underline">
-            Créalo gratis
+          <Link href="/demo" className="font-semibold text-ink hover:underline">
+            Pide una demo
           </Link>
         </p>
       </div>

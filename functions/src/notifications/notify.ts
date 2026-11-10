@@ -3,7 +3,8 @@ import { getMessaging } from "firebase-admin/messaging";
 
 import { adminDb, Timestamp } from "../lib/admin";
 import { sendEmail } from "../lib/email";
-import type { EmailKind, UserDoc } from "../lib/types";
+import type { EmailKind, TenantDoc, UserDoc } from "../lib/types";
+import { planAllows } from "../platform/plans";
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   STAFF_KINDS,
@@ -129,6 +130,12 @@ async function deliver(input: NotifyStudentInput | NotifyStaffInput) {
     if (!critical && settings.quietHours && (hour >= 22 || hour < 7)) push = false;
   }
   if (!input.email) email = false;
+  // Plan Gratis: the inbox only — push and email copies are a paid feature.
+  const tenant = (await adminDb.collection("tenants").doc(tenantId).get()).data() as TenantDoc | undefined;
+  if (!planAllows(tenant, "notifications")) {
+    push = false;
+    email = false;
+  }
 
   const doc: NotificationDoc = {
     audience,

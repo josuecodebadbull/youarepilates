@@ -6,6 +6,8 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import type { RewardEventDoc, RewardsSettingsDoc, StudentPassDoc } from "@/lib/types/firestore";
 import { DEFAULT_REWARDS, normalizeRewards, type Pass } from "@/lib/rewardsRules";
+import { rewardsForPlan } from "@/lib/plans";
+import { useOptionalTenant } from "@/lib/tenant/TenantProvider";
 
 /**
  * Reward campaigns (Admin → Recompensas, student → Premios). The SERVER decides every
@@ -17,8 +19,15 @@ export * from "./rewardsRules";
 
 // ── Live data ──
 
-export function useRewardsSettings(tenantId: string) {
-  const [settings, setSettings] = useState<RewardsSettingsDoc>(DEFAULT_REWARDS);
+/**
+ * The studio's campaigns as they apply: on a plan without rewards (Gratis) they all read as
+ * off, whatever was saved — the server does the same. `raw` keeps the saved switches (for
+ * the editor in Admin → Recompensas).
+ */
+export function useRewardsSettings(tenantId: string, { raw = false }: { raw?: boolean } = {}) {
+  const tenant = useOptionalTenant()?.tenant;
+  const [stored, setSettings] = useState<RewardsSettingsDoc>(DEFAULT_REWARDS);
+  const settings = raw ? stored : rewardsForPlan(stored, tenant);
   const [loaded, setLoaded] = useState(false);
   useEffect(
     () =>

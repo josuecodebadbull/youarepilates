@@ -15,6 +15,7 @@ import {
   where,
 } from "firebase/firestore";
 import { Gem, Gift, RefreshCw, Zap, type LucideIcon } from "lucide-react";
+import { PlanGate } from "@/components/admin/PlanGate";
 
 import { auth, db, functions } from "@/lib/firebase/client";
 import { httpsCallable } from "@/lib/firebase/callable";
@@ -43,11 +44,30 @@ interface PackageItem extends PackageDoc {
 type CampaignKey = keyof Pick<RewardsSettingsDoc, "ritmo" | "flow" | "club">;
 
 export default function RecompensasPage() {
+  return (
+    <div className="flex max-w-[960px] flex-col">
+      <PlanGate
+        feature="rewards"
+        title="Recompensas para tus alumnas"
+        description="Premia la constancia: tus alumnas ganan clases bonus, descuentos por renovar a tiempo y regalos por seguir contigo. Todo se calcula solo, al vender cada paquete."
+        points={[
+          "Reto Ritmo: clases bonus si terminan su paquete a tiempo",
+          "Flow: descuento por renovar antes de que venza",
+          "Club: un regalo por renovar varios paquetes seguidos",
+        ]}
+      >
+        <RewardsEditor />
+      </PlanGate>
+    </div>
+  );
+}
+
+function RewardsEditor() {
   const { tenantId } = useTenant();
   const { claims } = useAuth();
   const toast = useToast();
   const isOwner = claims?.role === "tenant_owner" || claims?.role === "superadmin";
-  const { settings, loaded } = useRewardsSettings(tenantId);
+  const { settings, loaded } = useRewardsSettings(tenantId, { raw: true });
   const [draft, setDraft] = useState<RewardsSettingsDoc | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -217,7 +237,12 @@ export default function RecompensasPage() {
                   suffix="días o menos"
                   label={`Meta de ${p.name}`}
                   onChange={(days) =>
-                    update("ritmo", { goalDaysByPackage: { ...ritmo.goalDaysByPackage, [p.id]: days } })
+                    update("ritmo", {
+                      goalDaysByPackage: {
+                        ...ritmo.goalDaysByPackage,
+                        [p.id]: days,
+                      },
+                    })
                   }
                 />
               ),
@@ -290,7 +315,12 @@ export default function RecompensasPage() {
                     prefix="$"
                     label={`Descuento de ${p.name}`}
                     onChange={(amount) =>
-                      update("flow", { amountByPackage: { ...(flow.amountByPackage ?? {}), [p.id]: amount } })
+                      update("flow", {
+                        amountByPackage: {
+                          ...(flow.amountByPackage ?? {}),
+                          [p.id]: amount,
+                        },
+                      })
                     }
                   />
                 ) : (
@@ -597,7 +627,11 @@ function ClubDeliveries({ tenantId }: { tenantId: string }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-ink">{names[e.studentId] ?? "…"}</span>
               <span className="block truncate text-xs text-ink-soft">
-                {e.label} · ganado el {e.at.toDate().toLocaleDateString("es-MX", { day: "numeric", month: "short" })}
+                {e.label} · ganado el{" "}
+                {e.at.toDate().toLocaleDateString("es-MX", {
+                  day: "numeric",
+                  month: "short",
+                })}
               </span>
             </span>
             <button

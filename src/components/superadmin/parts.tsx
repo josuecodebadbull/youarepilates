@@ -5,6 +5,7 @@ import { CircleAlert, CircleCheck, CircleSlash, History, type LucideIcon } from 
 import { cardClass } from "@/components/admin/ui";
 import { initials } from "@/lib/admin/data";
 import { STATUS_LABELS, formatAgo, type PlatformAuditRow } from "@/lib/platform";
+import { PLANS, type PlanId } from "@/lib/plans";
 import type { SubscriptionStatus } from "@/lib/types/firestore";
 
 const STATUS_STYLE: Record<SubscriptionStatus, { className: string; icon: LucideIcon }> = {
@@ -82,6 +83,10 @@ function describeAudit(row: PlatformAuditRow) {
   if (row.action === "payment_approved") return `Aprobó un pago de ${amount}${until}`;
   if (row.action === "payment_recorded") return `Registró un pago de ${amount}${until}`;
   if (row.action === "payment_rejected") return `Rechazó un comprobante de ${amount} · “${String(row.details.reason ?? "")}”`;
+  if (row.action === "billing_updated" && row.details.plan) {
+    const name = (id: unknown) => (typeof id === "string" && id in PLANS ? PLANS[id as PlanId].name : "sin plan");
+    return `Cambió el plan de ${name(row.details.previousPlan)} a ${name(row.details.plan)}`;
+  }
   if (row.action === "billing_updated") {
     return `Actualizó el plan: $${Number(row.details.monthlyPrice ?? 0).toLocaleString("es-MX")} / mes${until}`;
   }

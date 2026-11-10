@@ -1,5 +1,6 @@
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
+import { planAllows } from "../platform/plans";
 
 import { adminAuth, adminDb, Timestamp } from "../lib/admin";
 import { requireRole } from "../lib/authz";
@@ -57,6 +58,9 @@ export const saveEmailSettings = onCall<SaveEmailSettingsInput>(
     const data = request.data ?? {};
     const tenant = (await adminDb.collection("tenants").doc(tenantId).get()).data() as TenantDoc | undefined;
     if (!tenant) throw new HttpsError("not-found", "El estudio no existe.");
+    if (!planAllows(tenant, "studioEmail")) {
+      throw new HttpsError("failed-precondition", "Los correos desde tu Gmail están disponibles en el plan Pro.");
+    }
 
     const fromName = (data.fromName ?? "").trim().slice(0, 80) || defaultFromName(tenant);
     const replyTo = (data.replyTo ?? "").trim().toLowerCase();

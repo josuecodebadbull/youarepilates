@@ -14,6 +14,7 @@ import type {
 import { notify } from "../notifications/notify";
 import { audit } from "./platform";
 import { addDays, billingState, isDayKey, todayKey } from "./billingRules";
+import { PLANS, isPlanId, tenantPlan, type PlanId } from "./plans";
 
 /**
  * The studio's subscription to YouArePilates, paid by bank transfer:
@@ -267,6 +268,8 @@ export const recordSubscriptionPayment = onCall<{
 /** Platform team: the studio's plan (name, monthly price) and, to correct it by hand, its paid-until date. */
 export const saveTenantBilling = onCall<{
   tenantId: string;
+  /** The plan (unlocks features). Omitted = keep the current one. */
+  plan?: PlanId;
   planName: string;
   monthlyPrice: number;
   paidUntil: string | null;
@@ -281,20 +284,38 @@ export const saveTenantBilling = onCall<{
   if (!Number.isFinite(monthlyPrice) || monthlyPrice < 0 || monthlyPrice > 1_000_000) {
     throw new HttpsError("invalid-argument", "La mensualidad debe ser un monto válido.");
   }
-  const paidUntil = request.data.paidUntil ? parsePaidUntil(request.data.paidUntil) : null;
-  if (!(await adminDb.collection("tenants").doc(tenantId).get()).exists) {
+  const plan = request.data.plan;
+  if (plan !== undefined && !isPlanId(plan)) {
+    throw new HttpsError("invalid-argument", "Plan no válido.");
+  }
+  // Plans without a monthly fee (Gratis, Fundadora) have no due date: never reminded or flagged.
+  const paidUntil = plan && !PLANS[plan].billed ? null : request.data.paidUntil ? parsePaidUntil(request.data.paidUntil) : null;
+  const tenantRef = adminDb.collection("tenants").doc(tenantId);
+  const tenantSnap = await tenantRef.get();
+  if (!tenantSnap.exists) {
     throw new HttpsError("not-found", "El estudio no existe.");
   }
+  const previousPlan = tenantPlan(tenantSnap.data() as TenantDoc);
 
+  const now = Timestamp.now();
   const billing: TenantBillingDoc = {
-    planName: planName || "Mensual",
+    ...(plan ? { plan } : previousPlan ? { plan: previousPlan } : {}),
+    planName: planName || (plan ? PLANS[plan].name : "Mensual"),
     monthlyPrice,
     paidUntil,
-    updatedAt: Timestamp.now(),
+    updatedAt: now,
     updatedBy: uid,
   };
   await billingRef(tenantId).set(billing);
-  await audit(uid, "billing_updated", tenantId, { planName: billing.planName, monthlyPrice, paidUntil });
+  if (plan && plan !== previousPlan) {
+    await tenantRef.update({ platform: { plan, planChangedAt: now } });
+  }
+  await audit(uid, "billing_updated", tenantId, {
+    planName: billing.planName,
+    monthlyPrice,
+    paidUntil,
+    ...(plan && plan !== previousPlan ? { plan, previousPlan } : {}),
+  });
   return { ok: true };
 });
 
@@ -314,8 +335,9 @@ export const billingTick = onSchedule(
     const waitingReview = new Set(pending.docs.map((d) => d.get("tenantId") as string));
 
     for (const doc of billings.docs) {
-      const { paidUntil } = doc.data() as TenantBillingDoc;
-      if (!paidUntil) continue;
+      const { paidUntil, plan } = doc.data() as TenantBillingDoc;
+      // Gratis and Fundadora don't pay a fee: never reminded, never flagged.
+      if (!paidUntil || (plan && !PLANS[plan].billed)) continue;
       const tenantId = doc.id;
       try {
         if (paidUntil === addDays(today, REMINDER_DAYS)) {

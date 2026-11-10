@@ -44,7 +44,7 @@ function pass({ id, pkg = PACKS.pack8, daysAgo = 10, remaining = 0, pricePaid, .
 }
 
 /** Sells `pkg` to a student who already has `passes`; returns what the server did. */
-async function sell({ passes = [], pkg, method = "transfer", settings = SETTINGS, at = NOW, amountOverride = null }) {
+async function sell({ passes = [], pkg, method = "transfer", settings = SETTINGS, at = NOW, amountOverride = null, tenant }) {
   const writes = [];
   let n = 0;
   const ref = (path) => ({ path, id: path.split("/").pop(), collection: (c) => col(`${path}/${c}`) });
@@ -64,6 +64,7 @@ async function sell({ passes = [], pkg, method = "transfer", settings = SETTINGS
         };
       }
       if (target.path.endsWith("settings/rewards")) return { exists: true, data: () => settings };
+      if (target.path === "tenants/t1") return { exists: !!tenant, data: () => tenant };
       return { exists: false, data: () => undefined };
     },
     set: (r, data) => writes.push({ op: "set", path: r.path, data }),
@@ -192,6 +193,24 @@ test("un paquete pagado con tarjeta en medio no rompe ni avanza la racha", async
   const card = pass({ id: "p2", pkg: PACKS.pack8, daysAgo: 5, rewardsEligible: false });
   const r = await sell({ passes: [transfer, card], pkg: PACKS.pack8 });
   assert.equal(r.clubCycle, 3);
+});
+
+test("plan Gratis: sin recompensas aunque las campañas estén encendidas", async () => {
+  const r = await sell({
+    passes: [pass({ pkg: PACKS.pack8, daysAgo: 5, clubCycle: 1 })],
+    pkg: PACKS.pack8,
+    tenant: { platform: { plan: "free" } },
+  });
+  assert.equal(r.flowDiscount, 0);
+  assert.equal(r.clubCycle, null);
+});
+
+test("plan Pro / Fundadora / sin plan: las recompensas sí aplican", async () => {
+  for (const tenant of [{ platform: { plan: "pro" } }, { platform: { plan: "founder" } }, {}, undefined]) {
+    const r = await sell({ passes: [pass({ pkg: PACKS.pack8, daysAgo: 5, clubCycle: 1 })], pkg: PACKS.pack8, tenant });
+    assert.ok(r.flowDiscount > 0, JSON.stringify(tenant));
+    assert.equal(r.clubCycle, 2);
+  }
 });
 
 test("con Flow apagado no hay descuento aunque renueve a tiempo", async () => {

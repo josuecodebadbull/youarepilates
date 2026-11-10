@@ -8,15 +8,11 @@ import { ImagePlus } from "lucide-react";
 import { db, storage } from "@/lib/firebase/client";
 import { optimizeImage } from "@/lib/optimizeImage";
 import { useTenant } from "@/lib/tenant/TenantProvider";
-import {
-  DEFAULT_TENANT_PROFILE,
-  draftFromProfile,
-  profileFromDraft,
-  type ProfileDraft,
-} from "@/lib/tenantProfile";
+import { DEFAULT_TENANT_PROFILE, draftFromProfile, profileFromDraft, type ProfileDraft } from "@/lib/tenantProfile";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StudioProfileFields } from "@/components/admin/StudioProfileFields";
+import { AppBrandingCard } from "@/components/admin/AppBrandingCard";
 import { useToast } from "@/components/admin/Toast";
 
 export default function PerfilEstudioPage() {
@@ -142,7 +138,7 @@ export default function PerfilEstudioPage() {
     <div className="flex flex-col gap-[18px]">
       <PageHeader
         title="Perfil del estudio"
-        description="Lo que tus alumnos ven en “Estudio”. Dirección, teléfono y fotos de cada sede se editan en Sedes."
+        description="Tu marca, tu app y lo que tus alumnos ven en “Estudio”. Dirección, teléfono y fotos de cada sede se editan en Sedes."
         action={
           <button
             onClick={() => setPreviewOpen(true)}
@@ -154,14 +150,17 @@ export default function PerfilEstudioPage() {
       />
 
       <div className="-mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
-        <StudioProfileFields
-          value={draft}
-          onChange={(next) => {
-            setDraft(next);
-            setDirty(true);
-          }}
-          photoSlot={photoSlot}
-        />
+        <div className="flex min-w-0 flex-col gap-6">
+          <AppBrandingCard />
+          <StudioProfileFields
+            value={draft}
+            onChange={(next) => {
+              setDraft(next);
+              setDirty(true);
+            }}
+            photoSlot={photoSlot}
+          />
+        </div>
 
         <div className="sticky top-0 hidden flex-col gap-2.5 lg:flex">
           <div className="flex items-center justify-between">

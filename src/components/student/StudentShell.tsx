@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { Suspense, type ReactNode } from "react";
+import { planAllows } from "@/lib/plans";
 
 import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -191,6 +192,14 @@ export function StudentShell({ children }: { children: ReactNode }) {
             <InstallAppPrompt />
           </Suspense>
           {children}
+          {!planAllows(tenant, "noBadge") && (
+            <p className="pb-2 pt-8 text-center text-xs text-ink-faint">
+              Hecho con{" "}
+              <a href="/" target="_blank" rel="noopener" className="font-semibold text-ink-soft hover:text-brand-700">
+                YouArePilates
+              </a>
+            </p>
+          )}
         </div>
       </main>
 

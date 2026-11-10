@@ -3,8 +3,10 @@ import Image from "next/image";
 import { ArrowRight, Check, Plus } from "lucide-react";
 
 import { BrandMark, SiteHeader } from "@/components/marketing/SiteHeader";
+import { LibreWordmark } from "@/components/brand/LibreLogo";
 import { BedPicker, HeroStage, HowItWorks } from "@/components/marketing/LandingInteractive";
 import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
+import { PLANS, type PlanId } from "@/lib/plans";
 
 const promises = [
   { title: "Cero sobreventa", description: "Una cama, un alumno. Siempre." },
@@ -17,6 +19,40 @@ const studentPerks = [
   { title: "Pagan como quieran", description: "Piden su paquete y tú confirmas el pago en mostrador." },
   { title: "Firman en línea", description: "La responsiva queda registrada con fecha y versión." },
   { title: "Llegan sin perderse", description: "Dirección, mapa y teléfono de cada sede." },
+];
+
+/** What each public plan includes, in the order shown. Limits and prices come from src/lib/plans. */
+const PRICING: { id: PlanId; tagline: string; highlight?: boolean; includes: string[] }[] = [
+  {
+    id: "free",
+    tagline: "Para empezar sin riesgo",
+    includes: [
+      `Hasta ${PLANS.free.students} alumnas`,
+      "1 sede",
+      "Reservas por cama y lista de espera",
+      "Paquetes, créditos y pagos con comprobante",
+      "App de reservas con tu marca",
+      "Finanzas del estudio",
+      "Kit para redes: link y QR",
+    ],
+  },
+  {
+    id: "pro",
+    tagline: "Para el estudio que ya está creciendo",
+    highlight: true,
+    includes: [
+      "Todo lo de Gratis",
+      `Hasta ${PLANS.pro.students} alumnas`,
+      "Recompensas: Reto Ritmo, Flow y Club",
+      "Avisos al celular: recordatorios, lugar liberado, pagos",
+      "Correos desde el Gmail de tu estudio",
+    ],
+  },
+  {
+    id: "premium",
+    tagline: "Para varias sedes o mucho volumen",
+    includes: ["Todo lo de Pro", "Alumnas ilimitadas", "Varias sedes", "Tu app sin la marca LIBRE"],
+  },
 ];
 
 const eyebrow = "text-[13px] font-bold uppercase tracking-[0.08em] text-brand-700";
@@ -48,10 +84,10 @@ export default function LandingPage() {
           </p>
           <div className="mt-1.5 flex flex-wrap justify-center gap-2.5">
             <Link
-              href="/onboarding"
+              href="/demo"
               className="flex h-[54px] items-center gap-2.5 rounded-full bg-brand-700 px-[26px] text-base font-semibold text-white shadow-[0_10px_24px_-10px_rgba(26,89,78,0.6)] hover:bg-brand-800"
             >
-              Crear mi estudio gratis
+              Pedir una demo
               <ArrowRight className="h-[18px] w-[18px]" strokeWidth={2} />
             </Link>
             <a
@@ -146,7 +182,7 @@ export default function LandingPage() {
 
           <div className={cell}>
             <h3 className={cellTitle}>Multi-sede</h3>
-            <p className={cellText}>Todas tus sucursales, salas y camas desde un solo panel.</p>
+            <p className={cellText}>Todas tus sucursales, salas y camas desde un solo panel. Incluido en Premium.</p>
             <div className="mt-auto flex flex-col gap-1.5" aria-hidden>
               {[
                 ["Condesa", "2 salas"],
@@ -173,6 +209,54 @@ export default function LandingPage() {
               />
             </div>
           </div>
+
+          <div className={cell}>
+            <h3 className={cellTitle}>Finanzas claras</h3>
+            <p className={cellText}>Cuánto vendiste, por qué medio y qué paquetes se mueven, mes contra mes.</p>
+            <span className="mt-auto flex items-end justify-between rounded-[14px] bg-white px-3.5 py-3" aria-hidden>
+              <span className="flex flex-col">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">Este mes</span>
+                <span className="text-2xl font-semibold text-ink">$38,450</span>
+              </span>
+              <span className="text-xs font-semibold text-brand-700">▲ 12%</span>
+            </span>
+          </div>
+          <div className={`${cell} !bg-[#F3E8FF] md:col-span-2`}>
+            <div className="flex flex-col gap-2">
+              <h3 className={`${cellTitle} text-2xl`}>Recompensas que hacen volver</h3>
+              <p className={cellText}>
+                Clases bonus por terminar su paquete a tiempo, descuento por renovar antes de que venza y un regalo por
+                seguir contigo. Todo se calcula solo.
+              </p>
+            </div>
+            <div className="mt-auto flex flex-wrap gap-2" aria-hidden>
+              {[
+                ["Reto Ritmo", "+1 clase bonus"],
+                ["Flow", "−$60 al renovar"],
+                ["Club", "3 de 3 · ¡premio!"],
+              ].map(([name, value]) => (
+                <span key={name} className="flex flex-col rounded-[14px] bg-white px-3.5 py-2.5 text-[13px]">
+                  <span className="font-bold text-[#6D28D9]">{name}</span>
+                  <span className="text-ink-soft">{value}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className={`${cell} md:col-span-2`}>
+            <h3 className={cellTitle}>Avisos al momento</h3>
+            <p className={cellText}>
+              Te enteras cuando alguien reserva o cancela, y tus alumnas reciben recordatorio de su clase.
+            </p>
+            <span
+              className="mt-auto flex flex-col gap-0.5 rounded-[14px] bg-white px-3.5 py-3 text-[13px]"
+              aria-hidden
+            >
+              <span className="font-bold text-ink">Nueva reserva</span>
+              <span className="text-ink-soft">Ana L. · Reformer 07:00 · Cama 3</span>
+            </span>
+          </div>
+
         </div>
       </section>
 
@@ -217,20 +301,91 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section id="precios" className={section}>
+        <div className="mb-8 flex max-w-[720px] flex-col gap-3">
+          <span className={eyebrow}>Precios</span>
+          <h2 className={h2}>Empieza gratis. Paga cuando tu estudio crezca.</h2>
+          <p className="text-base leading-[1.55] text-ink-soft">
+            Precios mensuales con IVA incluido. Sin contratos: cambias o cancelas cuando quieras.
+          </p>
+        </div>
+        <div className="grid gap-3.5 lg:grid-cols-3">
+          {PRICING.map(({ id, tagline, highlight, includes }) => {
+            const plan = PLANS[id];
+            return (
+              <div
+                key={id}
+                className={`flex flex-col gap-5 rounded-[26px] p-6 ${
+                  highlight ? "bg-ink text-white" : "border border-ink/[0.08] bg-white text-ink"
+                }`}
+              >
+                <div className="flex flex-col gap-1">
+                  <span className="flex items-center gap-2">
+                    <span className="text-[22px] font-semibold tracking-[-0.01em]">{plan.name}</span>
+                    {highlight && (
+                      <span className="rounded-full bg-brand-300 px-2.5 py-0.5 text-[11px] font-bold text-brand-900">
+                        Más elegido
+                      </span>
+                    )}
+                  </span>
+                  <span className={`text-sm ${highlight ? "text-white/70" : "text-ink-soft"}`}>{tagline}</span>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[44px] font-semibold leading-none tracking-[-0.03em]">
+                    ${plan.price.toLocaleString("es-MX")}
+                  </span>
+                  <span className={`text-sm ${highlight ? "text-white/70" : "text-ink-soft"}`}>/ mes</span>
+                </div>
+                <ul className="flex flex-col gap-2.5">
+                  {includes.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5 text-[15px] leading-snug">
+                      <Check
+                        className={`mt-0.5 h-[18px] w-[18px] shrink-0 ${highlight ? "text-brand-300" : "text-brand-700"}`}
+                        strokeWidth={2.4}
+                      />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href="/demo"
+                  className={`mt-auto flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold ${
+                    highlight ? "bg-white text-ink hover:bg-brand-50" : "bg-brand-700 text-white hover:bg-brand-800"
+                  }`}
+                >
+                  {id === "free" ? "Pedir una demo" : `Pedir una demo de ${plan.name}`}
+                  <ArrowRight className="h-4 w-4" strokeWidth={2} />
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-4 text-sm text-ink-faint">
+          Las recompensas aplican a paquetes pagados con transferencia o efectivo. Si superas el límite de alumnas de tu
+          plan, nadie se queda sin reservar: solo te avisamos para que elijas el plan que te queda.
+        </p>
+      </section>
+
       <section className="mx-auto max-w-[1200px] px-5 py-[72px] lg:py-28">
         <div className="flex flex-col items-center gap-[18px] rounded-[28px] bg-brand-900 px-6 py-14 text-center lg:rounded-[36px] lg:px-10 lg:py-[88px]">
+          <LibreWordmark
+            height={44}
+            on="#4FA488"
+            off="rgba(255,255,255,0.07)"
+            className="mb-3 h-auto w-full max-w-[260px] md:max-w-[340px]"
+          />
           <h2 className="max-w-[820px] text-[34px] font-semibold leading-[1.02] tracking-[-0.03em] text-white [text-wrap:balance] md:text-[44px] lg:text-[56px]">
             ¿List@ para dejar el WhatsApp y las hojas de cálculo?
           </h2>
           <p className="max-w-[520px] text-base leading-[1.55] text-white/75">
-            Crea tu estudio gratis y prueba el panel completo hoy mismo.
+            Agenda una demo: te explicamos LIBRE y dejamos tu estudio configurado para recibir reservas.
           </p>
           <div className="flex flex-wrap justify-center gap-2.5">
             <Link
-              href="/onboarding"
+              href="/demo"
               className="flex h-[54px] items-center gap-2.5 rounded-full bg-white px-[26px] text-base font-bold text-brand-900 hover:bg-brand-50"
             >
-              Crear mi estudio gratis
+              Pedir una demo
               <ArrowRight className="h-[18px] w-[18px]" strokeWidth={2} />
             </Link>
             <Link
@@ -240,14 +395,14 @@ export default function LandingPage() {
               Ya tengo cuenta
             </Link>
           </div>
-          <span className="text-[13px] text-brand-300">Sin tarjeta de crédito para empezar</span>
+          <span className="text-[13px] text-brand-300">Te ayudamos a configurar tu estudio en la llamada</span>
         </div>
       </section>
 
       <footer className="border-t border-ink/[0.08]">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-7 text-sm text-ink-soft">
           <span className="flex items-center gap-2.5">
-            <BrandMark size={26} />© {new Date().getFullYear()} YouArePilates
+            <BrandMark size={26} />© {new Date().getFullYear()} LIBRE
           </span>
           <nav className="flex flex-wrap gap-5 font-medium">
             <InstallAdminButton className="hover:text-ink" showIcon={false}>
@@ -256,8 +411,11 @@ export default function LandingPage() {
             <Link href="/login" className="hover:text-ink">
               Iniciar sesión
             </Link>
-            <Link href="/onboarding" className="hover:text-ink">
-              Crear estudio
+            <a href="#precios" className="hover:text-ink">
+              Precios
+            </a>
+            <Link href="/demo" className="hover:text-ink">
+              Pedir demo
             </Link>
           </nav>
         </div>

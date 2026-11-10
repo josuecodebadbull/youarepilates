@@ -10,6 +10,7 @@ import { DEFAULT_MIN_BOOKING_HOURS, type TenantDoc } from "@/lib/types/firestore
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/admin/Toast";
 import { Stepper, cardClass } from "@/components/admin/ui";
+import { WellhubCard } from "@/components/admin/WellhubCard";
 
 const RESET_CONFIRM_WORD = "REINICIAR";
 
@@ -113,7 +114,7 @@ export default function ConfiguracionPage() {
 
   return (
     <div className="flex max-w-[760px] flex-col gap-[18px]">
-      <PageHeader title="Configuración" description="Reglas de reserva y herramientas de prueba." />
+      <PageHeader title="Configuración" description="Reglas de reserva, Wellhub y herramientas de prueba." />
 
       <section className={`-mt-6 flex flex-col gap-1 p-5 ${cardClass}`}>
         <h2 className="mb-2 text-xl font-semibold text-ink">Reglas de reservas</h2>
@@ -133,6 +134,8 @@ export default function ConfiguracionPage() {
           </div>
         ))}
       </section>
+
+      <WellhubCard />
 
       <section className={`flex flex-wrap items-center justify-between gap-3.5 p-5 ${cardClass}`}>
         <div className="flex flex-[1_1_300px] flex-col gap-1">

@@ -13,6 +13,7 @@ import type {
   RewardsSettingsDoc,
   ScheduleDoc,
   StudentPassDoc,
+  TenantDoc,
 } from "../lib/types";
 import {
   endOfDayCdmx,
@@ -22,6 +23,7 @@ import {
   passRewardsEligible,
   passRitmoGoal,
   planPassCreation,
+  rewardsForPlan,
   rewardsRef,
   type NewPassResult,
 } from "./rewards";
@@ -227,8 +229,10 @@ export const onStudentPassUpdated = onDocumentUpdated(
     }
     if (!(before.remainingCredits > 0 && after.remainingCredits === 0)) return;
 
-    const settings = normalizeRewards(
-      (await rewardsRef(tenantRef).get()).data() as Partial<RewardsSettingsDoc> | undefined,
+    const [settingsSnap, tenantSnap] = await Promise.all([rewardsRef(tenantRef).get(), tenantRef.get()]);
+    const settings = rewardsForPlan(
+      normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined),
+      tenantSnap.data() as TenantDoc | undefined,
     );
     const now = Timestamp.now();
 

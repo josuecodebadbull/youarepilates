@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { CircleAlert, CircleCheck, Eye, EyeOff, ExternalLink, Mail, Send } from "lucide-react";
+import { PlanGate } from "@/components/admin/PlanGate";
 
 import { db, functions, storage } from "@/lib/firebase/client";
 import { httpsCallable } from "@/lib/firebase/callable";
@@ -36,7 +37,10 @@ function ago(ms: number) {
   if (minutes < 60) return `hace ${minutes} min`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `hace ${hours} h`;
-  return new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  return new Date(ms).toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+  });
 }
 
 type SavePayload = {
@@ -51,6 +55,19 @@ const save = (payload: SavePayload) =>
   httpsCallable<SavePayload, { connected: boolean; tested: boolean }>(functions, "saveEmailSettings")(payload);
 
 export default function CorreosPage() {
+  return (
+    <PlanGate
+      feature="studioEmail"
+      title="Correos desde tu Gmail"
+      description="Tus alumnas reciben sus confirmaciones de reserva, pagos y cancelaciones desde el correo de tu estudio, con tu nombre."
+      points={["Confirmación de cada reserva", "Pago recibido y pago confirmado", "Aviso si se cancela una clase"]}
+    >
+      <EmailSettingsPage />
+    </PlanGate>
+  );
+}
+
+function EmailSettingsPage() {
   const { tenantId, tenant } = useTenant();
   const { claims } = useAuth();
   const toast = useToast();
@@ -284,7 +301,13 @@ function ConnectForm({
     setConnecting(true);
     setError(null);
     try {
-      await save({ gmailUser: gmailUser.trim(), appPassword, fromName, replyTo, kinds });
+      await save({
+        gmailUser: gmailUser.trim(),
+        appPassword,
+        fromName,
+        replyTo,
+        kinds,
+      });
       setAppPassword("");
       onConnected();
     } catch (err) {
@@ -506,7 +529,9 @@ function BookingImageForm({ tenantId, initialUrl }: { tenantId: string; initialU
   const [error, setError] = useState<string | null>(null);
 
   async function replaceWith(nextUrl: string | null) {
-    await updateDoc(doc(db, "tenants", tenantId), { bookingEmailImageUrl: nextUrl });
+    await updateDoc(doc(db, "tenants", tenantId), {
+      bookingEmailImageUrl: nextUrl,
+    });
     if (url) await deleteObject(ref(storage, url)).catch(() => undefined);
     setUrl(nextUrl);
     setFile(null);
@@ -563,7 +588,11 @@ function BookingImageForm({ tenantId, initialUrl }: { tenantId: string; initialU
       </div>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="Imagen actual del correo de reserva" className="w-full max-w-[240px] rounded-2xl border border-ink/[0.08]" />
+        <img
+          src={url}
+          alt="Imagen actual del correo de reserva"
+          className="w-full max-w-[240px] rounded-2xl border border-ink/[0.08]"
+        />
       )}
       <FileInput
         key={inputKey}

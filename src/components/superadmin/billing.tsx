@@ -27,7 +27,15 @@ import {
   type PlatformPayment,
 } from "@/lib/billing";
 import { EMPTY_PAYMENT_INFO } from "@/lib/payments";
+import { PLANS, PLAN_IDS, type PlanId } from "@/lib/plans";
 import type { PlatformBillingSettingsDoc, PlatformPaymentMethod, TenantBillingDoc } from "@/lib/types/firestore";
+
+const PLAN_HINTS: Record<PlanId, string> = {
+  founder: "Todo incluido, sin costo y para siempre. Nunca recibe recordatorios de pago ni se marca como pendiente.",
+  free: "Reservas y app de alumnas con hasta 25 alumnas y 1 sede. Sin recompensas, avisos al celular ni correos.",
+  pro: "Todo lo esencial más recompensas, avisos y correos. Hasta 150 alumnas y 1 sede.",
+  premium: "Todo incluido: alumnas y sedes ilimitadas, y la app sin la marca YouArePilates.",
+};
 
 /** What the sheets need to know about the studio they act on. */
 export interface BillingTarget {
@@ -62,7 +70,9 @@ function PaidUntilField({
       Queda pagado hasta
       <input type="date" value={value} onChange={(e) => onChange(e.target.value)} className={sheetInputClass} />
       <span className="text-xs font-normal text-ink-faint">
-        {current ? `Hoy está pagado hasta el ${formatDayKey(current)}.` : "Este estudio aún no tiene pagos registrados."}
+        {current
+          ? `Hoy está pagado hasta el ${formatDayKey(current)}.`
+          : "Este estudio aún no tiene pagos registrados."}
       </span>
     </label>
   );
@@ -129,7 +139,10 @@ export function ReviewPaymentSheet({
               <p className="text-xs text-ink-soft">
                 {payment.months} {payment.months === 1 ? "mes" : "meses"} · enviado por{" "}
                 {payment.createdByName || "el estudio"} el{" "}
-                {payment.createdAt.toDate().toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}
+                {payment.createdAt.toDate().toLocaleString("es-MX", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
               </p>
             </div>
             {payment.receiptPath && <ReceiptLink path={payment.receiptPath} label="Abrir comprobante" />}
@@ -216,7 +229,14 @@ export function RecordPaymentSheet({ tenant, onClose }: { tenant: BillingTarget;
     setSaving(true);
     setError(null);
     try {
-      await recordSubscriptionPayment({ tenantId: tenant.id, amount: Number(amount), months, method, paidUntil, note });
+      await recordSubscriptionPayment({
+        tenantId: tenant.id,
+        amount: Number(amount),
+        months,
+        method,
+        paidUntil,
+        note,
+      });
       toast(`Pago registrado · ${tenant.name}`);
       onClose();
     } catch (err) {
@@ -302,9 +322,17 @@ export function RecordPaymentSheet({ tenant, onClose }: { tenant: BillingTarget;
 /** The studio's plan: name, monthly price and (to correct it by hand) its paid-until date. */
 export function PlanSheet({ tenant, onClose }: { tenant: BillingTarget; onClose: () => void }) {
   const toast = useToast();
+  const [plan, setPlan] = useState<PlanId | null>(tenant.billing?.plan ?? null);
   const [planName, setPlanName] = useState(tenant.billing?.planName ?? "Mensual");
   const [price, setPrice] = useState(tenant.billing?.monthlyPrice ? String(tenant.billing.monthlyPrice) : "");
   const [paidUntil, setPaidUntil] = useState(tenant.billing?.paidUntil ?? "");
+  const billed = !plan || PLANS[plan].billed;
+
+  function pickPlan(id: PlanId) {
+    setPlan(id);
+    setPlanName(PLANS[id].name);
+    setPrice(String(PLANS[id].price));
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -315,9 +343,10 @@ export function PlanSheet({ tenant, onClose }: { tenant: BillingTarget; onClose:
     try {
       await saveTenantBilling({
         tenantId: tenant.id,
+        ...(plan ? { plan } : {}),
         planName,
-        monthlyPrice: Number(price) || 0,
-        paidUntil: paidUntil || null,
+        monthlyPrice: billed ? Number(price) || 0 : 0,
+        paidUntil: billed ? paidUntil || null : null,
       });
       toast(`Plan guardado · ${tenant.name}`);
       onClose();
@@ -335,43 +364,75 @@ export function PlanSheet({ tenant, onClose }: { tenant: BillingTarget; onClose:
       footer={<SheetFooter formId="tenant-plan" onCancel={onClose} submitting={saving} label="Guardar plan" />}
     >
       <form id="tenant-plan" onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <label className={fieldLabelClass}>
-          Nombre del plan
-          <input
-            value={planName}
-            onChange={(e) => setPlanName(e.target.value)}
-            maxLength={60}
-            placeholder="Mensual"
-            className={sheetInputClass}
-          />
-        </label>
-        <label className={fieldLabelClass}>
-          Mensualidad (MXN)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step="1"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="0"
-            className={sheetInputClass}
-          />
-          <span className="text-xs font-normal text-ink-faint">Lo que el estudio ve como monto a transferir.</span>
-        </label>
-        <label className={fieldLabelClass}>
-          Pagado hasta
-          <input
-            type="date"
-            value={paidUntil}
-            onChange={(e) => setPaidUntil(e.target.value)}
-            className={sheetInputClass}
-          />
-          <span className="text-xs font-normal text-ink-faint">
-            Úsalo para fijar la primera fecha de cobro o corregirla. Cada pago aprobado la recorre solo. Vacío = sin
-            fecha de cobro.
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="pb-1.5 text-[13px] font-semibold text-ink">Plan</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {PLAN_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => pickPlan(id)}
+                aria-pressed={plan === id}
+                className={`flex flex-col items-start rounded-[14px] px-3 py-2.5 text-left ${
+                  plan === id
+                    ? "border-[1.5px] border-brand-700 bg-brand-50 text-brand-800"
+                    : "border border-ink/[0.12] bg-white text-ink"
+                }`}
+              >
+                <span className="text-sm font-semibold">{PLANS[id].name}</span>
+                <span className="text-xs opacity-75">
+                  {PLANS[id].billed ? `${formatMoney(PLANS[id].price)} / mes` : "Sin costo"}
+                </span>
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-ink-faint">
+            {plan
+              ? PLAN_HINTS[plan]
+              : "Sin plan asignado: el estudio tiene todo incluido (estudios creados antes de los planes)."}
           </span>
-        </label>
+        </fieldset>
+        {billed && (
+          <>
+            <label className={fieldLabelClass}>
+              Nombre del plan
+              <input
+                value={planName}
+                onChange={(e) => setPlanName(e.target.value)}
+                maxLength={60}
+                placeholder="Mensual"
+                className={sheetInputClass}
+              />
+            </label>
+            <label className={fieldLabelClass}>
+              Mensualidad (MXN)
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step="1"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="0"
+                className={sheetInputClass}
+              />
+              <span className="text-xs font-normal text-ink-faint">Lo que el estudio ve como monto a transferir.</span>
+            </label>
+            <label className={fieldLabelClass}>
+              Pagado hasta
+              <input
+                type="date"
+                value={paidUntil}
+                onChange={(e) => setPaidUntil(e.target.value)}
+                className={sheetInputClass}
+              />
+              <span className="text-xs font-normal text-ink-faint">
+                Úsalo para fijar la primera fecha de cobro o corregirla. Cada pago aprobado la recorre solo. Vacío = sin
+                fecha de cobro.
+              </span>
+            </label>
+          </>
+        )}
         <ErrorText>{error}</ErrorText>
       </form>
     </Modal>
@@ -387,7 +448,10 @@ export function BankSettingsSheet({
   onClose: () => void;
 }) {
   const toast = useToast();
-  const [draft, setDraft] = useState<PlatformBillingSettingsDoc>({ ...EMPTY_PAYMENT_INFO, ...(settings ?? {}) });
+  const [draft, setDraft] = useState<PlatformBillingSettingsDoc>({
+    ...EMPTY_PAYMENT_INFO,
+    ...(settings ?? {}),
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof PlatformBillingSettingsDoc, value: string) => setDraft((d) => ({ ...d, [key]: value }));
@@ -467,6 +531,19 @@ export function BankSettingsSheet({
           />
         </label>
         <label className={fieldLabelClass}>
+          WhatsApp para cambios de plan (opcional)
+          <input
+            value={draft.whatsapp}
+            onChange={(e) => set("whatsapp", e.target.value)}
+            inputMode="tel"
+            placeholder="55 1234 5678"
+            className={sheetInputClass}
+          />
+          <span className="text-xs font-normal text-ink-faint">
+            Los estudios lo usan desde Suscripción → Planes para pedirte un cambio.
+          </span>
+        </label>
+        <label className={fieldLabelClass}>
           Indicaciones (opcional)
           <textarea
             value={draft.notes}
@@ -499,9 +576,15 @@ export function TenantBillingSection({ tenantId, name }: { tenantId: string; nam
     <Section title="Suscripción" subtitle="Lo que este estudio paga a YouArePilates">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div>
-          <p className="text-xs text-ink-faint">Plan {billing?.planName || "Mensual"}</p>
+          <p className="text-xs text-ink-faint">
+            Plan {billing?.plan ? PLANS[billing.plan].name : (billing?.planName ?? "sin asignar (todo incluido)")}
+          </p>
           <p className="text-[17px] font-semibold tabular-nums text-ink">
-            {billing?.monthlyPrice ? `${formatMoney(billing.monthlyPrice)} / mes` : "Sin mensualidad"}
+            {billing?.plan && !PLANS[billing.plan].billed
+              ? "Sin costo"
+              : billing?.monthlyPrice
+                ? `${formatMoney(billing.monthlyPrice)} / mes`
+                : "Sin mensualidad"}
           </p>
         </div>
         <div>
@@ -533,7 +616,11 @@ export function TenantBillingSection({ tenantId, name }: { tenantId: string; nam
                   <PaymentStatusBadge status={p.status} />
                 </span>
                 <span className="block text-xs text-ink-faint">
-                  {p.createdAt.toDate().toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}{" "}
+                  {p.createdAt.toDate().toLocaleDateString("es-MX", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}{" "}
                   · {PLATFORM_METHOD_LABELS[p.method]} · {p.months} {p.months === 1 ? "mes" : "meses"}
                   {p.rejectReason ? ` · ${p.rejectReason}` : ""}
                 </span>

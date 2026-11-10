@@ -26,6 +26,11 @@ export function TenantProvider({
   );
 }
 
+/** The tenant when inside a studio subtree, otherwise null (for hooks shared with /superadmin). */
+export function useOptionalTenant(): TenantContextValue | null {
+  return useContext(TenantContext);
+}
+
 /** Throws if used outside a `/s/[tenantSlug]` or `/admin` subtree — every screen there has a tenant. */
 export function useTenant(): TenantContextValue {
   const ctx = useContext(TenantContext);

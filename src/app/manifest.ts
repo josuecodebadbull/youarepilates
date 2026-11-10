@@ -8,8 +8,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/admin",
-    name: "YouArePilates · Panel",
-    short_name: "YP Panel",
+    name: "LIBRE · Panel",
+    short_name: "LIBRE",
     description: "Administra tu estudio de Pilates: clases, alumnos, créditos y reservas.",
     lang: "es",
     start_url: "/admin",

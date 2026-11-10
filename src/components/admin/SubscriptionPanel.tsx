@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, CircleAlert, CircleCheck, Clock, Copy, Upload, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Clock, Copy, Upload, X, type LucideIcon } from "lucide-react";
 
 import {
   BILLING_STATE_LABELS,
@@ -19,7 +19,8 @@ import {
   type PlatformPayment,
 } from "@/lib/billing";
 import { formatMoney } from "@/lib/admin/data";
-import { groupDigits } from "@/lib/payments";
+import { groupDigits, whatsappLink } from "@/lib/payments";
+import { FEATURE_LABELS, PLANS, type PlanDef, type PlanId } from "@/lib/plans";
 import type { PlatformPaymentStatus } from "@/lib/types/firestore";
 import { ReceiptLink } from "@/components/ui/ReceiptLink";
 import { sheetInputClass } from "@/components/ui/FormField";
@@ -72,31 +73,43 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
   const { state, days } = billingState(billing?.paidUntil, todayKey());
   const pending = payments.filter((p) => p.status === "pending");
   const price = billing?.monthlyPrice ?? 0;
+  // Gratis and Fundadora pay no fee: no due date, no transfer steps.
+  const planId = billing?.plan ?? null;
+  const planDef = planId ? PLANS[planId] : null;
+  const billed = !planDef || planDef.billed;
 
   return (
     <div className="flex flex-col gap-4">
       <section className={`${cardClass} flex flex-col gap-4 p-5`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
-            <span className="text-[13px] text-ink-soft">Plan {billing?.planName || "Mensual"}</span>
+            <span className="text-[13px] text-ink-soft">Plan {planDef?.name ?? (billing?.planName || "Mensual")}</span>
             <span className="text-[28px] font-semibold leading-none tracking-[-0.02em] text-ink">
-              {price > 0 ? formatMoney(price) : "Por definir"}
-              {price > 0 && <span className="text-sm font-medium text-ink-soft"> / mes</span>}
+              {!billed ? "Sin costo" : price > 0 ? formatMoney(price) : "Por definir"}
+              {billed && price > 0 && <span className="text-sm font-medium text-ink-soft"> / mes</span>}
             </span>
           </div>
-          {loaded && <BillingStateBadge state={state} />}
+          {loaded && billed && <BillingStateBadge state={state} />}
         </div>
-        <div className="flex flex-col gap-0.5 border-t border-ink/[0.06] pt-4">
-          <span className="text-[13px] text-ink-soft">Pagado hasta</span>
-          <span className="text-[17px] font-semibold text-ink">
-            {billing?.paidUntil ? formatDayKey(billing.paidUntil) : "Sin pagos registrados"}
-          </span>
-          {loaded && state !== "none" && (
-            <span className={`text-[13px] ${state === "overdue" ? "font-semibold text-[#B42318]" : "text-ink-soft"}`}>
-              {describeBillingState(state, days)}
+        {planId === "founder" && (
+          <p className="text-sm text-ink-soft">
+            Eres estudio fundador: tienes todas las funciones incluidas, sin costo y para siempre. ¡Gracias por creer en
+            YouArePilates desde el inicio! 💜
+          </p>
+        )}
+        {billed && (
+          <div className="flex flex-col gap-0.5 border-t border-ink/[0.06] pt-4">
+            <span className="text-[13px] text-ink-soft">Pagado hasta</span>
+            <span className="text-[17px] font-semibold text-ink">
+              {billing?.paidUntil ? formatDayKey(billing.paidUntil) : "Sin pagos registrados"}
             </span>
-          )}
-        </div>
+            {loaded && state !== "none" && (
+              <span className={`text-[13px] ${state === "overdue" ? "font-semibold text-[#B42318]" : "text-ink-soft"}`}>
+                {describeBillingState(state, days)}
+              </span>
+            )}
+          </div>
+        )}
         {pending.length > 0 && (
           <p className="flex items-start gap-2 rounded-2xl bg-[#FEF3E2] px-4 py-3 text-sm text-[#93540B]">
             <Clock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
@@ -108,47 +121,167 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
         )}
       </section>
 
-      <section className={`${cardClass} flex flex-col gap-3 p-5`}>
-        <div>
-          <h2 className="text-[15px] font-bold text-ink">1. Transfiere tu mensualidad</h2>
-          <p className="mt-0.5 text-[13px] text-ink-soft">Desde la app de tu banco, a esta cuenta de YouArePilates.</p>
-        </div>
-        {!settingsLoaded ? (
-          <div className="h-24 animate-pulse rounded-2xl bg-[#F3F2EE]" />
-        ) : settings && (settings.clabe || settings.cardNumber) ? (
-          <dl className="flex flex-col divide-y divide-ink/[0.06] rounded-2xl bg-[#FAF9F6] px-4">
-            {settings.bankName && <BankRow label="Banco" value={settings.bankName} />}
-            {settings.accountHolder && <BankRow label="Titular" value={settings.accountHolder} />}
-            {settings.clabe && <BankRow label="CLABE" value={groupDigits(settings.clabe)} copy={settings.clabe} />}
-            {settings.cardNumber && (
-              <BankRow label="Tarjeta" value={groupDigits(settings.cardNumber)} copy={settings.cardNumber} />
-            )}
-            <BankRow label="Concepto" value={tenantName} copy={tenantName} />
-            {price > 0 && <BankRow label="Monto" value={formatMoney(price)} />}
-          </dl>
-        ) : (
-          <p className="rounded-2xl bg-[#FEF7E6] px-4 py-3 text-sm text-amber-900">
-            Aún no publicamos los datos de pago. Escríbenos y te los compartimos.
-          </p>
-        )}
-        {settings?.notes && <p className="text-[13px] text-ink-soft">{settings.notes}</p>}
-      </section>
+      {billed && (
+        <section className={`${cardClass} flex flex-col gap-3 p-5`}>
+          <div>
+            <h2 className="text-[15px] font-bold text-ink">1. Transfiere tu mensualidad</h2>
+            <p className="mt-0.5 text-[13px] text-ink-soft">
+              Desde la app de tu banco, a esta cuenta de YouArePilates.
+            </p>
+          </div>
+          {!settingsLoaded ? (
+            <div className="h-24 animate-pulse rounded-2xl bg-[#F3F2EE]" />
+          ) : settings && (settings.clabe || settings.cardNumber) ? (
+            <dl className="flex flex-col divide-y divide-ink/[0.06] rounded-2xl bg-[#FAF9F6] px-4">
+              {settings.bankName && <BankRow label="Banco" value={settings.bankName} />}
+              {settings.accountHolder && <BankRow label="Titular" value={settings.accountHolder} />}
+              {settings.clabe && <BankRow label="CLABE" value={groupDigits(settings.clabe)} copy={settings.clabe} />}
+              {settings.cardNumber && (
+                <BankRow label="Tarjeta" value={groupDigits(settings.cardNumber)} copy={settings.cardNumber} />
+              )}
+              <BankRow label="Concepto" value={tenantName} copy={tenantName} />
+              {price > 0 && <BankRow label="Monto" value={formatMoney(price)} />}
+            </dl>
+          ) : (
+            <p className="rounded-2xl bg-[#FEF7E6] px-4 py-3 text-sm text-amber-900">
+              Aún no publicamos los datos de pago. Escríbenos y te los compartimos.
+            </p>
+          )}
+          {settings?.notes && <p className="text-[13px] text-ink-soft">{settings.notes}</p>}
+        </section>
+      )}
 
-      <UploadForm tenantId={tenantId} monthlyPrice={price} />
+      {billed && <UploadForm tenantId={tenantId} monthlyPrice={price} />}
 
-      <section className={`${cardClass} flex flex-col gap-3 p-5`}>
-        <h2 className="text-[15px] font-bold text-ink">Historial de pagos</h2>
-        {payments.length === 0 ? (
-          <p className="text-sm text-ink-faint">Aquí verás tus pagos y su estado.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-ink/[0.06]">
-            {payments.map((p) => (
-              <PaymentRow key={p.id} payment={p} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {planId !== "founder" && (
+        <PlansComparison current={planId} tenantName={tenantName} whatsapp={settings?.whatsapp ?? ""} />
+      )}
+
+      {(billed || payments.length > 0) && (
+        <section className={`${cardClass} flex flex-col gap-3 p-5`}>
+          <h2 className="text-[15px] font-bold text-ink">Historial de pagos</h2>
+          {payments.length === 0 ? (
+            <p className="text-sm text-ink-faint">Aquí verás tus pagos y su estado.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-ink/[0.06]">
+              {payments.map((p) => (
+                <PaymentRow key={p.id} payment={p} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
+  );
+}
+
+const COMPARE: { label: string; value: (plan: PlanDef) => string | boolean }[] = [
+  {
+    label: "Reservas, horarios, paquetes y app de alumnas",
+    value: () => true,
+  },
+  { label: "Pagos con comprobante y Finanzas", value: () => true },
+  {
+    label: "Alumnas",
+    value: (p) => (p.students === null ? "Ilimitadas" : `Hasta ${p.students}`),
+  },
+  {
+    label: "Sedes",
+    value: (p) => (p.branches === null ? "Varias" : String(p.branches)),
+  },
+  { label: FEATURE_LABELS.rewards, value: (p) => p.features.rewards },
+  {
+    label: FEATURE_LABELS.notifications,
+    value: (p) => p.features.notifications,
+  },
+  { label: FEATURE_LABELS.studioEmail, value: (p) => p.features.studioEmail },
+  { label: FEATURE_LABELS.noBadge, value: (p) => p.features.noBadge },
+  { label: FEATURE_LABELS.aggregators, value: (p) => p.features.aggregators },
+];
+
+/** Gratis / Pro / Premium side by side, with a way to ask for a change. */
+function PlansComparison({
+  current,
+  tenantName,
+  whatsapp,
+}: {
+  current: PlanId | null;
+  tenantName: string;
+  whatsapp: string;
+}) {
+  const shown: PlanId[] = ["free", "pro", "premium"];
+  const contact = (plan: PlanId) =>
+    whatsapp
+      ? whatsappLink(
+          whatsapp,
+          `Hola, soy de ${tenantName}. Quiero cambiarme al plan ${PLANS[plan].name} de YouArePilates.`,
+        )
+      : null;
+  return (
+    <section className={`${cardClass} flex flex-col gap-4 p-5`}>
+      <div>
+        <h2 className="text-[15px] font-bold text-ink">Planes</h2>
+        <p className="mt-0.5 text-[13px] text-ink-soft">Precios mensuales con IVA incluido. Cambia cuando quieras.</p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {shown.map((id) => {
+          const plan = PLANS[id];
+          const isCurrent = current === id;
+          const link = contact(id);
+          return (
+            <div
+              key={id}
+              className={`flex flex-col gap-3 rounded-2xl border p-4 ${
+                isCurrent ? "border-brand-700 bg-brand-50" : "border-ink/[0.1] bg-white"
+              }`}
+            >
+              <div>
+                <p className="text-sm font-bold text-ink">{plan.name}</p>
+                <p className="text-[22px] font-semibold text-ink">
+                  {plan.price === 0 ? "$0" : formatMoney(plan.price)}
+                  <span className="text-xs font-medium text-ink-soft"> / mes</span>
+                </p>
+              </div>
+              <ul className="flex flex-col gap-1.5 text-[13px]">
+                {COMPARE.map(({ label, value }) => {
+                  const v = value(plan);
+                  return (
+                    <li key={label} className={`flex items-start gap-2 ${v === false ? "text-ink-faint" : "text-ink"}`}>
+                      {v === false ? (
+                        <X className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2.4} aria-label="No incluye" />
+                      ) : (
+                        <Check
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700"
+                          strokeWidth={2.4}
+                          aria-label="Incluye"
+                        />
+                      )}
+                      <span>{typeof v === "string" ? `${label}: ${v}` : label}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {isCurrent ? (
+                <span className="mt-auto rounded-xl bg-white/70 py-2 text-center text-sm font-semibold text-brand-800">
+                  Tu plan actual
+                </span>
+              ) : link ? (
+                <a
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-auto flex h-10 items-center justify-center rounded-xl bg-ink text-sm font-semibold text-white hover:bg-black"
+                >
+                  Quiero {plan.name}
+                </a>
+              ) : (
+                <span className="mt-auto text-center text-xs text-ink-faint">Escríbenos para cambiarte</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -211,7 +344,13 @@ function UploadForm({ tenantId, monthlyPrice }: { tenantId: string; monthlyPrice
     setSending(true);
     setError(null);
     try {
-      await submitSubscriptionPayment({ tenantId, file, amount: value, months, note });
+      await submitSubscriptionPayment({
+        tenantId,
+        file,
+        amount: value,
+        months,
+        note,
+      });
       setSent(true);
       setFile(null);
       setNote("");
@@ -304,7 +443,11 @@ function UploadForm({ tenantId, monthlyPrice }: { tenantId: string; monthlyPrice
 }
 
 function PaymentRow({ payment }: { payment: PlatformPayment }) {
-  const date = payment.createdAt.toDate().toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+  const date = payment.createdAt.toDate().toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   return (
     <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -313,9 +456,10 @@ function PaymentRow({ payment }: { payment: PlatformPayment }) {
           <PaymentStatusBadge status={payment.status} />
         </span>
         <span className="text-xs text-ink-faint">
-          {date} · {PLATFORM_METHOD_LABELS[payment.method]} · {payment.months}{" "}
-          {payment.months === 1 ? "mes" : "meses"}
-          {payment.status === "approved" && payment.paidUntil && <> · pagado hasta {formatDayKey(payment.paidUntil, "short")}</>}
+          {date} · {PLATFORM_METHOD_LABELS[payment.method]} · {payment.months} {payment.months === 1 ? "mes" : "meses"}
+          {payment.status === "approved" && payment.paidUntil && (
+            <> · pagado hasta {formatDayKey(payment.paidUntil, "short")}</>
+          )}
         </span>
         {payment.status === "rejected" && payment.rejectReason && (
           <span className="text-[13px] text-[#B42318]">Motivo: {payment.rejectReason}</span>

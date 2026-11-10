@@ -1,8 +1,10 @@
 import type { DocumentReference, Transaction } from "firebase-admin/firestore";
 
 import { Timestamp } from "../lib/admin";
+import { planAllows } from "../platform/plans";
 import type {
   PaymentMethod,
+  TenantDoc,
   RewardEventDoc,
   RewardEventKind,
   RewardsSettingsDoc,
@@ -34,6 +36,20 @@ export const DEFAULT_REWARDS: RewardsSettingsDoc = {
   flow: { enabled: false, name: "Beneficio Flow Continuo", discountPct: 5, noticeDays: 5 },
   club: { enabled: false, name: "Club Transforma", cycles: 3, reward: "Prenda deportiva Grip You Are", unitCost: 45 },
 };
+
+/**
+ * The studio's campaigns as they apply: a plan without rewards (Gratis) runs none, whatever
+ * the saved switches say. A bonus already won is still honored by planPassCreation.
+ */
+export function rewardsForPlan(settings: RewardsSettingsDoc, tenant: TenantDoc | undefined): RewardsSettingsDoc {
+  if (planAllows(tenant, "rewards")) return settings;
+  return {
+    ...settings,
+    ritmo: { ...settings.ritmo, enabled: false },
+    flow: { ...settings.flow, enabled: false },
+    club: { ...settings.club, enabled: false },
+  };
+}
 
 export function rewardsRef(tenantRef: DocumentReference) {
   return tenantRef.collection("settings").doc("rewards");
@@ -172,11 +188,15 @@ export interface NewPassResult {
  */
 export async function planPassCreation(tx: Transaction, input: NewPassInput) {
   const { tenantRef, studentId } = input;
-  const [settingsSnap, passesSnap] = await Promise.all([
+  const [settingsSnap, passesSnap, tenantSnap] = await Promise.all([
     tx.get(rewardsRef(tenantRef)),
     tx.get(tenantRef.collection("studentPasses").where("studentId", "==", studentId)),
+    tx.get(tenantRef),
   ]);
-  const settings = normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined);
+  const settings = rewardsForPlan(
+    normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined),
+    tenantSnap.data() as TenantDoc | undefined,
+  );
   const passes = passesSnap.docs
     .map((d) => ({ ref: d.ref, pass: d.data() as StudentPassDoc }))
     .sort((a, b) => createdMs(b.pass) - createdMs(a.pass));
@@ -302,11 +322,15 @@ export async function planRetroactiveRewards(
   pass: StudentPassDoc,
   listPrice: number,
 ) {
-  const [settingsSnap, passesSnap] = await Promise.all([
+  const [settingsSnap, passesSnap, tenantSnap] = await Promise.all([
     tx.get(rewardsRef(tenantRef)),
     tx.get(tenantRef.collection("studentPasses").where("studentId", "==", pass.studentId)),
+    tx.get(tenantRef),
   ]);
-  const settings = normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined);
+  const settings = rewardsForPlan(
+    normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined),
+    tenantSnap.data() as TenantDoc | undefined,
+  );
   const at = createdMs(pass);
   const others = passesSnap.docs
     .filter((d) => d.id !== passId)
@@ -351,11 +375,15 @@ export async function flowPriceFor(
   at: number,
   eligible: boolean,
 ) {
-  const [settingsSnap, passesSnap] = await Promise.all([
+  const [settingsSnap, passesSnap, tenantSnap] = await Promise.all([
     rewardsRef(tenantRef).get(),
     tenantRef.collection("studentPasses").where("studentId", "==", studentId).get(),
+    tenantRef.get(),
   ]);
-  const settings = normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined);
+  const settings = rewardsForPlan(
+    normalizeRewards(settingsSnap.data() as Partial<RewardsSettingsDoc> | undefined),
+    tenantSnap.data() as TenantDoc | undefined,
+  );
   const prev = passesSnap.docs
     .map((d) => d.data() as StudentPassDoc)
     .filter(passRewardsEligible)

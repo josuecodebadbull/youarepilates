@@ -22,13 +22,13 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   // Absolute base for link previews (og:image, og:url).
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://youarepilates-e202c.web.app"),
-  title: "YouArePilates — Software para estudios de Pilates",
+  title: "LIBRE — Software para estudios de Pilates",
   description:
-    "Plataforma SaaS para estudios de Pilates: agendas, aforos de reformer, créditos y reservas en línea.",
+    "LIBRE: agendas, aforo por cama, paquetes, recompensas y una app de reservas con tu marca para tu estudio de Pilates. Empieza gratis.",
   // Installs the studio-owner panel. Student pages (/s/...) override this with their own.
   manifest: "/manifest.webmanifest",
-  icons: { apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "YP Panel", statusBarStyle: "default" },
+  icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "LIBRE Panel", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#1A594E" };

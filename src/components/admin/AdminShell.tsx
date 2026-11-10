@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { doc, onSnapshot } from "firebase/firestore";
+import { collection, doc, getCountFromServer, onSnapshot, query, where } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import {
   Bell,
@@ -45,6 +45,8 @@ import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
 import { ToastProvider } from "@/components/admin/Toast";
 import { NotificationBell } from "@/components/admin/NotificationBell";
 import { SubscriptionPanel } from "@/components/admin/SubscriptionPanel";
+import { PlanPill, usePlanAccess } from "@/components/admin/PlanGate";
+import type { PlanFeature } from "@/lib/plans";
 
 interface NavItem {
   href: string;
@@ -52,6 +54,8 @@ interface NavItem {
   icon: LucideIcon;
   /** Only the studio owner sees it (money). */
   ownerOnly?: boolean;
+  /** Paid feature: shows "Pro" next to it when the plan doesn't include it. */
+  feature?: PlanFeature;
 }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -71,7 +75,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/tipos-de-clase", label: "Tipos de clase", icon: Layers },
       { href: "/admin/instructores", label: "Instructores", icon: UserRound },
       { href: "/admin/paquetes", label: "Paquetes", icon: Package },
-      { href: "/admin/recompensas", label: "Recompensas", icon: Gift, ownerOnly: true },
+      { href: "/admin/recompensas", label: "Recompensas", icon: Gift, ownerOnly: true, feature: "rewards" },
     ],
   },
   {
@@ -80,7 +84,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/finanzas", label: "Finanzas", icon: ChartColumn, ownerOnly: true },
       { href: "/admin/perfil-estudio", label: "Perfil del estudio", icon: Store },
       { href: "/admin/notificaciones", label: "Notificaciones", icon: Bell, ownerOnly: true },
-      { href: "/admin/correos", label: "Correos", icon: Mail, ownerOnly: true },
+      { href: "/admin/correos", label: "Correos", icon: Mail, ownerOnly: true, feature: "studioEmail" },
       { href: "/admin/responsiva", label: "Responsiva", icon: FilePen },
       { href: "/admin/legal", label: "Privacidad y términos", icon: Scale, ownerOnly: true },
       { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal },
@@ -228,6 +232,7 @@ function AdminFrame({
                   >
                     <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                     <span className="flex-1">{item.label}</span>
+                    {item.feature && <PlanPill feature={item.feature} />}
                     {item.href === "/admin/pagos" && pendingBadge && <CountBadge>{pendingBadge}</CountBadge>}
                   </Link>
                 );
@@ -262,6 +267,7 @@ function AdminFrame({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {isSuperAdmin && <SuperAdminBanner tenantName={tenant.name} tenantId={tenantId} />}
+        {isOwner && <StudentLimitBanner tenantId={tenantId} />}
         {tenant.subscriptionStatus === "past_due" && (
           <div className="shrink-0 bg-[#FEF3E2] px-4 py-2.5 text-center text-sm text-[#93540B]">
             <strong>Tu suscripción tiene un pago pendiente.</strong>{" "}
@@ -504,6 +510,43 @@ function HeaderSearch() {
       />
       <span className="rounded-md bg-[#F3F2EE] px-[7px] py-0.5 text-[11px] font-semibold text-ink-soft">⌘K</span>
     </form>
+  );
+}
+
+/**
+ * Over the plan's student limit: ask the owner to upgrade. It never blocks anyone — her
+ * students keep signing up and booking.
+ */
+function StudentLimitBanner({ tenantId }: { tenantId: string }) {
+  const { def } = usePlanAccess();
+  const pathname = usePathname();
+  const limit = def?.students ?? null;
+  const [count, setCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (limit === null) return;
+    let cancelled = false;
+    getCountFromServer(
+      query(collection(db, "users"), where("tenantId", "==", tenantId), where("role", "==", "student")),
+    )
+      .then((snap) => !cancelled && setCount(snap.data().count))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, limit]);
+
+  if (limit === null || count === null || count <= limit || pathname === "/admin/suscripcion") return null;
+  return (
+    <div className="shrink-0 bg-[#F3E8FF] px-4 py-2.5 text-center text-sm text-[#5B21B6]">
+      <strong>
+        ¡Tu estudio creció! Tienes {count} alumnas y tu plan {def?.name} incluye {limit}.
+      </strong>{" "}
+      Tus alumnas siguen reservando sin problema.{" "}
+      <Link href="/admin/suscripcion" className="font-semibold underline underline-offset-2">
+        Ver planes
+      </Link>
+    </div>
   );
 }
 

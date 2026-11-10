@@ -5,6 +5,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 
 import { adminDb, Timestamp } from "./admin";
 import type { EmailKind, EmailSettingsDoc, TenantDoc } from "./types";
+import { planAllows } from "../platform/plans";
 
 /**
  * Transactional email, sent from EACH STUDIO'S OWN Gmail / Google Workspace account.
@@ -183,6 +184,11 @@ export async function sendEmail({
   const recipients = (Array.isArray(to) ? to : [to]).filter((address) => address && address.includes("@"));
   if (recipients.length === 0) return false;
 
+  const tenant = (await adminDb.collection("tenants").doc(tenantId).get()).data() as TenantDoc | undefined;
+  if (!planAllows(tenant, "studioEmail")) {
+    logger.info("Plan without studio emails, email not sent", { tenantId, subject });
+    return false;
+  }
   const sender = await studioSender(tenantId);
   if (!sender) {
     logger.info("Studio has no Gmail connected, email not sent", { tenantId, subject });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { addDoc, collection, onSnapshot, orderBy, query, serverTimestamp } from "firebase/firestore";
 import { MapPin } from "lucide-react";
+import { UpgradeCard, usePlanAccess } from "@/components/admin/PlanGate";
 
 import { db } from "@/lib/firebase/client";
 import { useTenant } from "@/lib/tenant/TenantProvider";
@@ -23,6 +24,10 @@ export default function SedesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const { def } = usePlanAccess();
+  const atLimit = def?.branches != null && branches.length >= def.branches;
+  const [showLimit, setShowLimit] = useState(false);
+  const openForm = () => (atLimit ? setShowLimit(true) : setFormOpen(true));
 
   useEffect(() => {
     const branchesQuery = query(collection(db, "tenants", tenantId, "branches"), orderBy("name"));
@@ -37,7 +42,7 @@ export default function SedesPage() {
       <PageHeader
         title="Sedes"
         description="Tus sucursales. Entra a una para gestionar sus salas, camas y lo que ven tus alumnos."
-        action={<PrimaryAction onClick={() => setFormOpen(true)}>Agregar sede</PrimaryAction>}
+        action={<PrimaryAction onClick={openForm}>Agregar sede</PrimaryAction>}
       />
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3.5">
@@ -47,12 +52,21 @@ export default function SedesPage() {
         {loaded && (
           <AddTile
             label={branches.length === 0 ? "Agrega tu primera sede" : "Nueva sede"}
-            onClick={() => setFormOpen(true)}
+            onClick={openForm}
             className="min-h-[220px]"
           />
         )}
       </div>
 
+      {showLimit && (
+        <div className="mt-4">
+          <UpgradeCard
+            plan="premium"
+            title="Más de una sede"
+            description={`Tu plan ${def?.name ?? ""} incluye ${def?.branches === 1 ? "1 sede" : `${def?.branches} sedes`}. Con Premium agregas todas las sucursales que necesites, cada una con sus salas, horarios y fotos.`}
+          />
+        </div>
+      )}
       {formOpen && <BranchSheet tenantId={tenantId} onDone={() => setFormOpen(false)} />}
     </div>
   );

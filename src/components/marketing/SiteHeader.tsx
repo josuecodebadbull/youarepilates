@@ -1,17 +1,10 @@
 import Link from "next/link";
 
 import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
+import { LibreMark } from "@/components/brand/LibreLogo";
 
 export function BrandMark({ size = 32 }: { size?: number }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-700 font-sans font-bold text-white"
-      style={{ width: size, height: size, fontSize: size * 0.375 }}
-    >
-      YP
-    </span>
-  );
+  return <LibreMark size={size} className="shrink-0" />;
 }
 
 export function SiteHeader() {
@@ -23,7 +16,7 @@ export function SiteHeader() {
           className="flex items-center gap-2.5 font-display text-[19px] font-semibold tracking-[-0.01em] text-ink"
         >
           <BrandMark />
-          <span className="hidden min-[400px]:inline">YouArePilates</span>
+          <span className="hidden font-sans font-bold tracking-[0.12em] min-[400px]:inline">LIBRE</span>
         </Link>
 
         <nav className="hidden items-center gap-1 lg:flex">
@@ -31,6 +24,7 @@ export function SiteHeader() {
             ["#funciones", "Funciones"],
             ["#como-funciona", "Cómo funciona"],
             ["#app-alumnos", "App de alumnos"],
+            ["#precios", "Precios"],
           ].map(([href, label]) => (
             <a
               key={href}
@@ -48,6 +42,12 @@ export function SiteHeader() {
           </InstallAdminButton>
           <Link href="/login" className="flex h-[42px] items-center px-3.5 text-sm font-semibold text-ink hover:text-brand-700">
             Entrar
+          </Link>
+          <Link
+            href="/demo"
+            className="hidden h-[42px] items-center rounded-full bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800 sm:flex"
+          >
+            Pedir demo
           </Link>
         </div>
       </div>

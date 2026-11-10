@@ -170,6 +170,17 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Partner apps (Wellhub, TotalPass): the link and its event log are owner-readable and
+      // written only by Cloud Functions. Class ↔ slot mappings (/classes) have no rule: unreadable.
+      match /integrations/{provider} {
+        allow read: if isTenantOwner(tenantId) || isSuperAdmin();
+        allow write: if false;
+        match /events/{eventId} {
+          allow read: if isTenantOwner(tenantId) || isSuperAdmin();
+          allow write: if false;
+        }
+      }
+
       match /sales/{saleId} {
         allow read: if isTenantOwner(tenantId) || isSuperAdmin();
         allow create: if isTenantStaff(tenantId)
@@ -263,6 +274,13 @@ service cloud.firestore {
     // A studio's plan and paid-until date.
     match /tenantBilling/{tenantId} {
       allow read: if isSuperAdmin() || isTenantOwner(tenantId);
+      allow write: if false;
+    }
+
+    // Demo requests from the landing (written by the requestDemo function). Only the
+    // platform team reads them. /studioInvites has no rule: only Cloud Functions touch it.
+    match /demoRequests/{requestId} {
+      allow read: if isSuperAdmin();
       allow write: if false;
     }
 

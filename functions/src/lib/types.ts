@@ -17,6 +17,19 @@ export type SubscriptionStatus = "active" | "past_due" | "canceled";
 /** Booking cutoff when a studio hasn't chosen one (Admin → Configuración). */
 export const DEFAULT_MIN_BOOKING_HOURS = 1;
 
+/** tenants/{t}.branding.appIcon — PNGs in the sizes phones ask for (Admin → Perfil del estudio). */
+export interface TenantAppIcon {
+  url512: string;
+  url192: string;
+  url180: string;
+  maskable512: string;
+  /** Fill behind the image. */
+  background: string;
+  fit: "contain" | "cover";
+  /** Date.now() when generated (cache-busting). */
+  version: number;
+}
+
 export interface TenantDoc {
   name: string;
   slug: string;
@@ -24,6 +37,10 @@ export interface TenantDoc {
     logoUrl: string | null;
     primaryHex: string;
     secondaryHex: string;
+    /** Name under the icon on the student's phone. Missing = the studio name. */
+    appName?: string | null;
+    /** The student app's icon, rendered from the owner's image. Missing = the platform icon. */
+    appIcon?: TenantAppIcon | null;
   };
   settings: {
     cancelWindowHours: number;
@@ -37,6 +54,8 @@ export interface TenantDoc {
   /** Why the platform team set the current status (shown to the owner when suspended). */
   statusNote?: string | null;
   statusChangedAt?: Timestamp;
+  /** Set only by the platform team (see platform/plans). Absent = predates plans, keeps everything. */
+  platform?: { plan?: "founder" | "free" | "pro" | "premium"; planChangedAt?: Timestamp };
   createdAt: Timestamp;
   /** Optional: tenants created before this feature existed don't have it yet. */
   waiver?: {
@@ -164,6 +183,10 @@ export interface BookingDoc {
    */
   holdPurchaseIntentId?: string | null;
   holdExpiresAt?: Timestamp | null;
+  /** Where the booking came from. Absent = the studio's own app or panel. */
+  source?: BookingSource;
+  /** Set when a partner app (Wellhub, TotalPass) made the booking: no credits are charged. */
+  external?: ExternalBookingRef;
 }
 
 export type PaymentMethod = "cash" | "transfer" | "card" | "courtesy";
@@ -312,6 +335,9 @@ export interface UserDoc {
   validatedBasicClasses: number;
   /** `false` for a profile the studio created by hand (no Firebase Auth user yet). Absent = real account. */
   hasAccount?: boolean;
+  /** Set on profiles created for a partner app's member (their id in that app). */
+  wellhubUserId?: string;
+  totalpassUserId?: string;
 }
 
 /** Each email the app sends, grouped the way the owner switches them on/off in Admin → Correos. */
@@ -350,6 +376,8 @@ export interface PlatformBillingSettingsDoc {
 
 /** tenantBilling/{tenantId} — what the studio pays and until when it's covered. */
 export interface TenantBillingDoc {
+  /** Mirrors tenant.platform.plan. */
+  plan?: "founder" | "free" | "pro" | "premium";
   planName: string;
   /** MXN per month. */
   monthlyPrice: number;
@@ -383,4 +411,38 @@ export interface PlatformPaymentDoc {
   rejectReason: string | null;
   /** The `paidUntil` this payment left the studio with (set on approval). */
   paidUntil: string | null;
+}
+
+/** A partner app whose members book the studio's classes (see functions/src/integrations). */
+export type IntegrationProvider = "wellhub" | "totalpass";
+export type BookingSource = "app" | IntegrationProvider;
+
+export interface ExternalBookingRef {
+  provider: IntegrationProvider;
+  /** The partner's id for this booking (what we answer and cancel with). */
+  bookingId: string;
+  /** The partner's id for the member (Wellhub ID / TotalPass user). */
+  userId: string;
+  /** When the member checked in from the partner app and we validated it. */
+  checkInValidatedAt?: Timestamp | null;
+}
+
+/**
+ * tenants/{t}/integrations/{provider} — the studio's link to a partner app. Owner-readable,
+ * written only by Cloud Functions. The API token is NOT here (it's a platform secret).
+ */
+export interface IntegrationDoc {
+  provider: IntegrationProvider;
+  connected: boolean;
+  /** The partner's id for this studio (Wellhub gym_id). */
+  externalGymId: string;
+  /** "mock" simulates every call (no requests leave the platform) until real credentials exist. */
+  env: "mock" | "sandbox" | "production";
+  /** Most seats per class the partner may sell (null/absent = any free seat). */
+  maxSpotsPerClass?: number | null;
+  connectedAt: Timestamp | null;
+  connectedBy: string | null;
+  lastEventAt?: Timestamp | null;
+  lastSyncAt?: Timestamp | null;
+  lastError?: { message: string; at: Timestamp } | null;
 }

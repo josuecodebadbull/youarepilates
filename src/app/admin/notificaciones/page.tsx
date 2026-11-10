@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { AlarmClock, Check, Clock, Lock, Mail, Moon, type LucideIcon } from "lucide-react";
+import { UpgradeCard, usePlanAccess } from "@/components/admin/PlanGate";
 
 import { auth, db } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -91,6 +92,7 @@ const selectClass = "h-9 rounded-lg border border-ink/[0.14] bg-white px-2.5 tex
 
 export default function NotificacionesPage() {
   const { tenantId } = useTenant();
+  const { allows } = usePlanAccess();
   const { claims } = useAuth();
   const toast = useToast();
   const isOwner = claims?.role === "tenant_owner" || claims?.role === "superadmin";
@@ -156,6 +158,15 @@ export default function NotificacionesPage() {
         title="Notificaciones"
         description="Qué avisos se mandan, por qué canal y a quién. La bandeja de la app siempre guarda todo."
       />
+      {!allows("notifications") && (
+        <div className="-mt-2 mb-5">
+          <UpgradeCard
+            feature="notifications"
+            title="Avisos al celular y por correo"
+            description="En tu plan los avisos llegan a la campana de la app. Con Pro también llegan como notificación al celular y por correo, a ti y a tus alumnas (recordatorios de clase, lugar liberado, pagos)."
+          />
+        </div>
+      )}
 
       <div className="-mt-3 mb-4 flex gap-[22px] border-b border-ink/[0.08]">
         {(

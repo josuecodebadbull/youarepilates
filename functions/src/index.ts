@@ -43,3 +43,18 @@ export {
   onStudentJoined,
   onWaitlistJoined,
 } from "./notifications/triggers";
+export { wellhubWebhook } from "./integrations/wellhub/webhook";
+export { onScheduleWrittenWellhub, onWellhubBookingCanceledByStudio } from "./integrations/wellhub/sync";
+export {
+  connectWellhub,
+  disconnectWellhub,
+  simulateWellhubEvent,
+  syncWellhubNow,
+  updateWellhubSettings,
+} from "./integrations/wellhub/connection";
+export {
+  checkStudioInvite,
+  createStudioInvite,
+  requestDemo,
+  updateDemoRequest,
+} from "./platform/demos";

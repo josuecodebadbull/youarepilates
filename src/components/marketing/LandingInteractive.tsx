@@ -26,7 +26,7 @@ export function HeroStage() {
               ))}
             </div>
             <span className="mx-auto flex h-[26px] w-full max-w-[360px] items-center justify-center rounded-lg bg-white text-xs text-ink-soft">
-              youarepilates.app/admin
+              libre.app/admin
             </span>
           </div>
           <ScaledFrame width={1280} height={800}>

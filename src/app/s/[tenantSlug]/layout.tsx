@@ -16,6 +16,7 @@ export async function generateMetadata({ params }: { params: { tenantSlug: strin
   // What Instagram, Facebook and WhatsApp show when the link is shared. The image comes
   // from opengraph-image.tsx next to this file.
   const profile = tenant.data.profile;
+  const { appName, appIcon } = tenant.data.branding;
   const description =
     profile?.tagline?.trim() ||
     profile?.description?.trim().replace(/\s+/g, " ").slice(0, 155) ||
@@ -35,9 +36,12 @@ export async function generateMetadata({ params }: { params: { tenantSlug: strin
     },
     twitter: { card: "summary_large_image", title, description },
     manifest: `/s/${params.tenantSlug}/manifest.webmanifest`,
-    // iOS ignores manifest icons and uses this for "Agregar a inicio".
-    icons: { apple: "/icons/apple-touch-icon.png" },
-    appleWebApp: { capable: true, title: tenant.data.name, statusBarStyle: "default" },
+    // The studio's own icon and app name (Admin → Perfil del estudio). iOS ignores
+    // manifest icons and uses `apple` for "Agregar a inicio".
+    icons: appIcon
+      ? { icon: appIcon.url192, apple: appIcon.url180 }
+      : { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
+    appleWebApp: { capable: true, title: appName?.trim() || tenant.data.name, statusBarStyle: "default" },
   };
 }
 

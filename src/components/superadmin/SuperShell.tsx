@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { signOut } from "firebase/auth";
-import { Building2, LayoutGrid, LogOut, Scale, ShieldCheck, Wallet, type LucideIcon } from "lucide-react";
+import { Building2, CalendarCheck, LayoutGrid, LogOut, Scale, ShieldCheck, Wallet, type LucideIcon } from "lucide-react";
 
-import { auth } from "@/lib/firebase/client";
+import { auth, db } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { initials } from "@/lib/admin/data";
 import { usePendingPlatformPayments } from "@/lib/billing";
@@ -16,10 +17,26 @@ import { ToastProvider } from "@/components/admin/Toast";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/superadmin", label: "Resumen", icon: LayoutGrid },
+  { href: "/superadmin/demos", label: "Demos", icon: CalendarCheck },
   { href: "/superadmin/estudios", label: "Estudios", icon: Building2 },
   { href: "/superadmin/pagos", label: "Pagos", icon: Wallet },
   { href: "/superadmin/legal", label: "Legal", icon: Scale },
 ];
+
+/** Demo requests nobody has answered yet, as a badge on "Demos". */
+function useNewDemoRequests() {
+  const [count, setCount] = useState(0);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, "demoRequests"), where("status", "==", "new")),
+        (snap) => setCount(snap.size),
+        () => setCount(0),
+      ),
+    [],
+  );
+  return count;
+}
 
 function isActive(pathname: string, href: string) {
   return href === "/superadmin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -48,6 +65,7 @@ function SuperFrame({ userName, children }: { userName: string; children: ReactN
   const pathname = usePathname();
   // Receipts waiting for review, as a badge on "Pagos".
   const pendingPayments = usePendingPlatformPayments();
+  const newDemos = useNewDemoRequests();
 
   return (
     <ModalStyleProvider value="sheet">
@@ -83,6 +101,14 @@ function SuperFrame({ userName, children }: { userName: string; children: ReactN
                     >
                       <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
                       <span className="hidden sm:inline">{item.label}</span>
+                      {item.href === "/superadmin/demos" && newDemos > 0 && (
+                        <span
+                          aria-label={`${newDemos} nuevas`}
+                          className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-700 px-1.5 text-[11px] font-bold text-white"
+                        >
+                          {newDemos}
+                        </span>
+                      )}
                       {item.href === "/superadmin/pagos" && pendingPayments > 0 && (
                         <span
                           aria-label={`${pendingPayments} por revisar`}

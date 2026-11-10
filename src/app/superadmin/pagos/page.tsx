@@ -30,6 +30,7 @@ import {
   type PlatformPayment,
 } from "@/lib/billing";
 import { formatCount } from "@/lib/platform";
+import { PLANS } from "@/lib/plans";
 
 type Filter = "all" | BillingState;
 
@@ -223,7 +224,7 @@ export default function PlatformPaymentsPage() {
                             <span className="min-w-0">
                               <span className="block truncate font-semibold text-ink">{t.name}</span>
                               <span className="block truncate text-xs text-ink-faint">
-                                Plan {t.billing?.planName || "Mensual"}
+                                Plan {t.billing?.plan ? PLANS[t.billing.plan].name : t.billing?.planName || "sin asignar"}
                               </span>
                             </span>
                           </Link>
