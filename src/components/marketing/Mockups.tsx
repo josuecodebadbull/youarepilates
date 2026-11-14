@@ -95,6 +95,8 @@ const PENDING = [
   { name: "Jorge Méndez", pkg: "12 clases", price: "$1,950" },
 ];
 
+const OWNER_NAMES = ["Karla", "Daniela", "Fernanda", "Mariana", "Sofía"];
+
 const KPIS = [
   { label: "Reservas hoy", value: "34", sub: "74% de ocupación", color: "text-brand-700" },
   { label: "Por confirmar", value: "3", sub: "$3,620 en caja", color: "text-amber-800" },
@@ -205,11 +207,28 @@ function KpiGrid() {
 }
 
 function Greeting({ big }: { big?: boolean }) {
+  const [nameIndex, setNameIndex] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNameIndex((i) => (i + 1) % OWNER_NAMES.length);
+    }, 2200);
+    return () => clearInterval(id);
+  }, []);
+
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-soft">Miércoles 23 de septiembre</span>
       <span className={`font-display font-semibold leading-[1.05] tracking-[-0.02em] ${big ? "text-[40px]" : "text-[32px]"}`}>
-        Buenos días, Karla
+        Buenos días,{" "}
+        <span className="relative inline-block overflow-hidden align-bottom">
+          <span
+            key={nameIndex}
+            className="inline-block animate-in fade-in slide-in-from-bottom-3 fill-mode-forwards duration-500 ease-out"
+          >
+            {OWNER_NAMES[nameIndex]}
+          </span>
+        </span>
       </span>
       <span className="text-[15px] text-ink-soft">Hoy tienes 6 clases, 34 reservas y 3 pagos por confirmar.</span>
     </div>
