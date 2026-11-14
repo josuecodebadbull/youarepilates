@@ -30,8 +30,9 @@ import { syncScheduleToTotalpass } from "./sync";
  * place_api_key (from TotalPass' "Portal de Academias y Aliados → Integraciones"); we check
  * it against TotalPass, register our webhooks for that sede and publish its classes.
  *
- * Environment: `mock` while the platform's partner key is `mock`; otherwise `staging`
- * until the platform team (superadmin entering the studio) switches the sede to production.
+ * Environment: `mock` while the platform's partner key is `mock`; otherwise `production`
+ * (TotalPass' test units also live there; its staging host isn't reachable with our keys).
+ * The platform team (superadmin entering the studio) can still point a sede at staging.
  */
 
 const CALL_OPTIONS = { secrets: TOTALPASS_SECRETS, timeoutSeconds: 300 } as const;
@@ -121,7 +122,7 @@ export const connectTotalpass = onCall<ConnectInput>(CALL_OPTIONS, async (reques
       ? requested
       : current?.env && current.env !== "mock"
         ? current.env
-        : "staging";
+        : "production";
 
   const placeApiKey = (request.data?.placeApiKey ?? "").trim();
   if (env !== "mock" && !placeApiKey) {
