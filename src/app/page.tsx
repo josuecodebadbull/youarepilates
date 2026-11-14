@@ -6,7 +6,98 @@ import { BrandMark, SiteHeader } from "@/components/marketing/SiteHeader";
 import { LibreWordmark } from "@/components/brand/LibreLogo";
 import { BedPicker, HeroStage, HowItWorks } from "@/components/marketing/LandingInteractive";
 import { InstallAdminButton } from "@/components/pwa/InstallAdminButton";
+import type { Metadata } from "next";
 import { PLANS, type PlanId } from "@/lib/plans";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Questions studio owners actually search for; also sent to Google as FAQ data. */
+const FAQ: { q: string; a: string }[] = [
+  {
+    q: "¿Qué es LIBRE?",
+    a: "Un software para estudios de Pilates en México: tus alumnas reservan su cama desde un link con tu marca, tú controlas horarios, paquetes de clases, pagos y finanzas desde un solo panel.",
+  },
+  {
+    q: "¿Sirve para Pilates reformer con camas numeradas?",
+    a: "Sí, está hecho para eso. Configuras cada sala con sus camas y cada alumna elige su lugar en el mapa; una cama nunca se vende dos veces y la lista de espera llena el hueco cuando alguien cancela.",
+  },
+  {
+    q: "¿Mis alumnas tienen que descargar una app?",
+    a: "No. Tu app de reservas vive en un link (y se puede agregar a la pantalla de inicio del celular). La compartes por WhatsApp, Instagram o con un QR en tu recepción.",
+  },
+  {
+    q: "¿Cómo cobro los paquetes de clases?",
+    a: "Creas tus paquetes con créditos y vigencia. Tus alumnas los piden desde la app y tú confirmas el pago por transferencia o en mostrador; los créditos se descuentan solos con cada reserva.",
+  },
+  {
+    q: "¿Tiene recordatorios y lista de espera automática?",
+    a: "Sí. Tus alumnas reciben confirmación y recordatorio de su clase, y cuando alguien cancela, la primera de la lista de espera entra sola.",
+  },
+  {
+    q: "¿Funciona con TotalPass y Wellhub?",
+    a: "Estamos terminando la conexión con TotalPass y Wellhub para el plan Premium: sus usuarios verán tus clases y sus reservas ocuparán lugar en tu mismo horario.",
+  },
+  {
+    q: "¿Cuánto cuesta?",
+    a: `Hay un plan Gratis para empezar, Pro por $${PLANS.pro.price.toLocaleString("es-MX")} al mes y Premium por $${PLANS.premium.price.toLocaleString("es-MX")} al mes (IVA incluido), sin contratos.`,
+  },
+  {
+    q: "¿Cómo empiezo?",
+    a: "Pide una demo: en una videollamada de 30 minutos te mostramos LIBRE y configuramos contigo tus clases, camas y paquetes para que empieces a recibir reservas.",
+  },
+];
+
+/** schema.org data Google reads to understand (and richly display) the site. */
+function StructuredData() {
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${SITE_URL}/#organization`,
+        name: SITE_NAME,
+        url: SITE_URL,
+        logo: `${SITE_URL}/icons/icon-512.png`,
+        areaServed: "MX",
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${SITE_URL}/#website`,
+        url: SITE_URL,
+        name: SITE_NAME,
+        inLanguage: "es-MX",
+        publisher: { "@id": `${SITE_URL}/#organization` },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: SITE_NAME,
+        url: SITE_URL,
+        description: SITE_DESCRIPTION,
+        applicationCategory: "BusinessApplication",
+        applicationSubCategory: "Software de reservas para estudios de Pilates",
+        operatingSystem: "Web, iOS, Android",
+        inLanguage: "es-MX",
+        publisher: { "@id": `${SITE_URL}/#organization` },
+        offers: (["free", "pro", "premium"] as PlanId[]).map((id) => ({
+          "@type": "Offer",
+          name: `Plan ${PLANS[id].name}`,
+          price: PLANS[id].price,
+          priceCurrency: "MXN",
+        })),
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: FAQ.map(({ q, a }) => ({
+          "@type": "Question",
+          name: q,
+          acceptedAnswer: { "@type": "Answer", text: a },
+        })),
+      },
+    ],
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+}
 
 const promises = [
   { title: "Cero sobreventa", description: "Una cama, un alumno. Siempre." },
@@ -65,6 +156,7 @@ const cellText = "text-sm leading-normal text-ink-soft";
 export default function LandingPage() {
   return (
     <main className="overflow-x-hidden">
+      <StructuredData />
       <SiteHeader />
 
       <section className="mx-auto max-w-[1200px] px-5">
@@ -281,8 +373,8 @@ export default function LandingPage() {
           </div>
           <div className="relative min-h-[340px] overflow-hidden rounded-[28px] bg-[#EDEBE6]">
             <Image
-              src="/landing/sala.png"
-              alt="Sala de reformers"
+              src="/landing/sala-reformers.webp"
+              alt="Sala de Pilates con reformers de madera, plantas y ventanales"
               fill
               sizes="(min-width: 1024px) 540px, 100vw"
               className="object-cover"
@@ -367,6 +459,27 @@ export default function LandingPage() {
         </p>
       </section>
 
+      <section id="preguntas" className={section}>
+        <div className="mb-8 flex max-w-[720px] flex-col gap-3">
+          <span className={eyebrow}>Preguntas frecuentes</span>
+          <h2 className={h2}>Lo que nos preguntan los estudios de Pilates.</h2>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {FAQ.map(({ q, a }) => (
+            <details
+              key={q}
+              className="group rounded-[20px] bg-[#F1EFEA] px-6 py-5 open:bg-white open:ring-1 open:ring-ink/[0.08]"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[17px] font-semibold text-ink">
+                {q}
+                <Plus className="h-5 w-5 shrink-0 text-ink-soft transition-transform group-open:rotate-45" strokeWidth={2} />
+              </summary>
+              <p className="mt-3 max-w-[820px] text-[15px] leading-[1.6] text-ink-soft">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       <section className="mx-auto max-w-[1200px] px-5 py-[72px] lg:py-28">
         <div className="flex flex-col items-center gap-[18px] rounded-[28px] bg-brand-900 px-6 py-14 text-center lg:rounded-[36px] lg:px-10 lg:py-[88px]">
           <LibreWordmark
@@ -414,6 +527,9 @@ export default function LandingPage() {
             </Link>
             <a href="#precios" className="hover:text-ink">
               Precios
+            </a>
+            <a href="#preguntas" className="hover:text-ink">
+              Preguntas frecuentes
             </a>
             <Link href="/demo" className="hover:text-ink">
               Pedir demo

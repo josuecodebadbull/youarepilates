@@ -24,8 +24,10 @@ export async function generateMetadata({ params }: { params: { tenantSlug: strin
   const title = `${tenant.data.name} · Reserva tus clases`;
 
   return {
-    title: tenant.data.name,
+    // The studio's own name, without the platform's " · LIBRE" suffix.
+    title: { absolute: tenant.data.name },
     description,
+    alternates: { canonical: `/s/${params.tenantSlug}` },
     openGraph: {
       type: "website",
       locale: "es_MX",

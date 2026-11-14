@@ -4,6 +4,15 @@ import "./globals.css";
 
 import { ServiceWorkerRegistration } from "@/components/student/ServiceWorkerRegistration";
 import { GlobalLoader } from "@/components/ui/GlobalLoader";
+import {
+  SHARE_DESCRIPTION,
+  SHARE_TITLE,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -20,11 +29,30 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  // Absolute base for link previews (og:image, og:url).
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://youarepilates-e202c.web.app"),
-  title: "LIBRE — Software para estudios de Pilates",
-  description:
-    "LIBRE: agendas, aforo por cama, paquetes, recompensas y una app de reservas con tu marca para tu estudio de Pilates. Empieza gratis.",
+  // Absolute base for link previews (og:image, og:url) and canonical URLs.
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: SITE_NAME,
+  category: "business",
+  // What WhatsApp, Facebook, LinkedIn and Google show for estudiolibre.com links. The
+  // image is app/opengraph-image.tsx (studio pages have their own).
+  openGraph: {
+    type: "website",
+    locale: "es_MX",
+    siteName: SITE_NAME,
+    url: "/",
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
+  // Google Search Console's HTML-tag check, when that's the method used.
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
+  formatDetection: { telephone: false },
   // Installs the studio-owner panel. Student pages (/s/...) override this with their own.
   manifest: "/manifest.webmanifest",
   icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
@@ -44,7 +72,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`${fraunces.variable} ${jakarta.variable}`}>
+    <html lang="es-MX" className={`${fraunces.variable} ${jakarta.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL_PROMPT }} />
       </head>

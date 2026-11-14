@@ -70,7 +70,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
 }
 
 const LOGO = "/landing/logo-estudio.svg";
-const PHOTO = "/landing/sala.png";
+const PHOTO = "/landing/sala-reformers-sm.webp";
 
 // ─── Sample data ──────────────────────────────────────────────────────────────
 

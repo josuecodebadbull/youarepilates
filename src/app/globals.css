@@ -187,3 +187,8 @@
   .nt-drop { animation: ntFade 0.2s; }
   .nt-ring, .nt-pop { animation: none; }
 }
+
+/* FAQ accordions: hide Safari's default disclosure triangle (we draw our own icon). */
+summary::-webkit-details-marker {
+  display: none;
+}
