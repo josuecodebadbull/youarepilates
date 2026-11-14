@@ -67,7 +67,7 @@ export function encryptSecret(plain: string): string {
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
 }
 
-function decryptSecret(payload: string): string {
+export function decryptSecret(payload: string): string {
   const [version, iv, tag, data] = payload.split(":");
   if (version !== "v1" || !iv || !tag || !data) throw new Error("Unknown encrypted format");
   const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));

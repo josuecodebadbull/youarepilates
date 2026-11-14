@@ -58,3 +58,12 @@ export {
   requestDemo,
   updateDemoRequest,
 } from "./platform/demos";
+export { totalpassWebhook } from "./integrations/totalpass/webhook";
+export { onScheduleWrittenTotalpass, onTotalpassBookingCanceledByStudio } from "./integrations/totalpass/sync";
+export {
+  connectTotalpass,
+  disconnectTotalpass,
+  simulateTotalpassEvent,
+  syncTotalpassNow,
+  updateTotalpassSettings,
+} from "./integrations/totalpass/connection";

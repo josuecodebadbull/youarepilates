@@ -446,3 +446,27 @@ export interface IntegrationDoc {
   lastSyncAt?: Timestamp | null;
   lastError?: { message: string; at: Timestamp } | null;
 }
+
+/**
+ * tenants/{t}/integrations/totalpass_{branchId} — one TotalPass link per sede (each sede has
+ * its own place_api_key). Owner-readable, written only by Cloud Functions; the key itself
+ * lives encrypted in integrationSecrets and never reaches the browser.
+ */
+export interface TotalpassLinkDoc {
+  provider: "totalpass";
+  branchId: string;
+  connected: boolean;
+  env: "mock" | "staging" | "production";
+  /** The sede's name in TotalPass (from its auth response). */
+  placeName: string | null;
+  /** The sede's active TotalPass plans; classes are published under `planId`. */
+  plans: { id: number; name: string; code: string }[];
+  planId: number | null;
+  /** Most seats per class TotalPass may sell (null = any free seat). */
+  maxSpotsPerClass: number | null;
+  connectedAt: Timestamp | null;
+  connectedBy: string | null;
+  lastEventAt?: Timestamp | null;
+  lastSyncAt?: Timestamp | null;
+  lastError?: { message: string; at: Timestamp } | null;
+}
