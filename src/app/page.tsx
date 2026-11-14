@@ -201,10 +201,11 @@ export default function LandingPage() {
             <p className={cellText}>Tu logo y tus fotos en el panel y en la app de tus alumnos desde el primer día.</p>
             <div className="mt-auto flex h-16 items-center justify-center rounded-[14px] border border-ink/[0.06] bg-white">
               <Image
-                src="/landing/logo-estudio.png"
-                alt="Logo de un estudio"
+                src="/landing/logo-estudio.svg"
+                alt="Aquí va el logo de tu estudio"
                 width={400}
                 height={98}
+                unoptimized
                 className="h-[34px] w-auto mix-blend-multiply"
               />
             </div>
