@@ -10,12 +10,15 @@ import { httpsCallable } from "@/lib/firebase/callable";
 import { useTenant } from "@/lib/tenant/TenantProvider";
 import { currentLegalVersions, recordLegalAcceptance, usePlatformLegalDocs } from "@/lib/legal";
 import { InAppBrowserGate } from "@/components/student/InAppBrowserNotice";
+import { PasswordReset } from "@/components/ui/PasswordReset";
+
+const studentInput = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm";
 
 export default function StudentLoginPage() {
   const router = useRouter();
   const { tenantId, tenant } = useTenant();
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -61,6 +64,25 @@ export default function StudentLoginPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (mode === "reset") {
+    return (
+      <div className="mx-auto max-w-sm">
+        <PasswordReset
+          initialEmail={email}
+          continuePath={`/s/${tenant.slug}/login`}
+          inputClassName={studentInput}
+          accentClassName=""
+          accentStyle={{ backgroundColor: "var(--tenant-primary)" }}
+          onBack={(typed) => {
+            if (typed) setEmail(typed);
+            setError(null);
+            setMode("login");
+          }}
+        />
+      </div>
+    );
   }
 
   return (
@@ -130,6 +152,17 @@ export default function StudentLoginPage() {
               .
             </span>
           </label>
+        )}
+
+        {mode === "login" && (
+          <button
+            type="button"
+            onClick={() => setMode("reset")}
+            className="text-sm font-semibold underline-offset-2 hover:underline"
+            style={{ color: "var(--tenant-primary)" }}
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
         )}
 
         {error && <p className="text-sm text-red-600">{error}</p>}
