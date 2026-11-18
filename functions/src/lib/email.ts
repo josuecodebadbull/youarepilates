@@ -256,10 +256,12 @@ interface EmailLayoutParams {
   body: string;
   cta?: { label: string; url: string };
   footerNote?: string;
+  /** Last footer line; defaults to "Enviado por <studio> con YouArePilates." */
+  signature?: string;
 }
 
 /** Minimal, inline-styled layout that renders in Gmail, Outlook and Apple Mail. */
-export function emailLayout({ studioName, title, body, cta, footerNote }: EmailLayoutParams): string {
+export function emailLayout({ studioName, title, body, cta, footerNote, signature }: EmailLayoutParams): string {
   const button = cta
     ? `<tr><td style="padding:8px 0 4px"><a href="${escapeHtml(cta.url)}" style="display:inline-block;background:#1A594E;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 22px;border-radius:12px">${escapeHtml(cta.label)}</a></td></tr>`
     : "";
@@ -279,7 +281,7 @@ export function emailLayout({ studioName, title, body, cta, footerNote }: EmailL
         </td></tr>
         <tr><td style="padding:16px 4px 0;font-size:12px;line-height:1.5;color:#8A8D96">${
           footerNote ? `${escapeHtml(footerNote)}<br>` : ""
-        }Enviado por ${escapeHtml(studioName)} con YouArePilates.</td></tr>
+        }${escapeHtml(signature ?? `Enviado por ${studioName} con YouArePilates.`)}</td></tr>
       </table>
     </td></tr>
   </table>

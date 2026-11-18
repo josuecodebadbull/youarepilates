@@ -67,3 +67,4 @@ export {
   syncTotalpassNow,
   updateTotalpassSettings,
 } from "./integrations/totalpass/connection";
+export { onDemoRequestCreated, onDemoRequestUpdated } from "./platform/demoEmails";
