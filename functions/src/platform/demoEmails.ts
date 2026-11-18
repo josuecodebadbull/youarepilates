@@ -1,6 +1,6 @@
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { logger } from "firebase-functions/v2";
-import { defineSecret, defineString } from "firebase-functions/params";
+import { defineSecret } from "firebase-functions/params";
 import nodemailer, { type Transporter } from "nodemailer";
 
 import { adminDb, Timestamp } from "../lib/admin";
@@ -16,14 +16,17 @@ import type { DemoRequestDoc } from "./demos";
  * The mailbox password lives in Secret Manager:
  *   firebase functions:secrets:set PLATFORM_SMTP_PASSWORD
  * While it's empty or `mock`, nothing is sent (logged only).
- * SMTP host defaults to GoDaddy's (the domain's MX is secureserver.net); for a Titan
- * mailbox set PLATFORM_SMTP_HOST=smtp.titan.email in functions/.env.<project>.
+ * SMTP host is GoDaddy's (the domain's MX is secureserver.net); to switch to Titan's
+ * own server, change PLATFORM_SMTP_HOST below.
  */
 
 export const PLATFORM_SMTP_PASSWORD = defineSecret("PLATFORM_SMTP_PASSWORD");
-const PLATFORM_EMAIL = defineString("PLATFORM_EMAIL", { default: "soporte@estudiolibre.com" });
-const PLATFORM_SMTP_HOST = defineString("PLATFORM_SMTP_HOST", { default: "smtpout.secureserver.net" });
-const PLATFORM_SITE_URL = defineString("PLATFORM_SITE_URL", { default: "https://estudiolibre.com" });
+// Fixed values (not deploy-time params, so non-interactive deploys don't ask for them).
+const fixed = (value: string) => ({ value: () => value });
+const PLATFORM_EMAIL = fixed("soporte@estudiolibre.com");
+// GoDaddy Professional Email (Titan inside); plan B if it refuses: "smtp.titan.email".
+const PLATFORM_SMTP_HOST = fixed("smtpout.secureserver.net");
+const PLATFORM_SITE_URL = fixed("https://estudiolibre.com");
 
 const OPTIONS = { region: "us-central1", secrets: [PLATFORM_SMTP_PASSWORD], retry: false };
 const BRAND = "LIBRE";
