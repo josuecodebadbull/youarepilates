@@ -196,7 +196,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
             <p className="pb-2 pt-8 text-center text-xs text-ink-faint">
               Hecho con{" "}
               <a href="/" target="_blank" rel="noopener" className="font-semibold text-ink-soft hover:text-brand-700">
-                YouArePilates
+                LIBRE
               </a>
             </p>
           )}

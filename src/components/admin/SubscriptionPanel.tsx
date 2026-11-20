@@ -138,7 +138,7 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
           <div>
             <h2 className="text-[15px] font-bold text-ink">1. Transfiere tu mensualidad</h2>
             <p className="mt-0.5 text-[13px] text-ink-soft">
-              Desde la app de tu banco, a esta cuenta de YouArePilates.
+              Desde la app de tu banco, a esta cuenta de LIBRE.
             </p>
           </div>
           {!settingsLoaded ? (
@@ -353,7 +353,7 @@ function PlansComparison({
     whatsapp
       ? whatsappLink(
           whatsapp,
-          `Hola, soy de ${tenantName}. Quiero cambiarme al plan ${PLANS[plan].name} de YouArePilates.`,
+          `Hola, soy de ${tenantName}. Quiero cambiarme al plan ${PLANS[plan].name} de LIBRE.`,
         )
       : null;
   return (

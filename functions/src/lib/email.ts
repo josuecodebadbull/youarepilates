@@ -212,7 +212,7 @@ export async function sendEmail({
   const reply = sender.settings.replyTo || replyTo;
   try {
     await sender.transport.sendMail({
-      from: { name: sender.settings.fromName || "YouArePilates", address: sender.user },
+      from: { name: sender.settings.fromName || "LIBRE", address: sender.user },
       to: recipients,
       subject,
       html,
@@ -237,7 +237,7 @@ export async function sendEmail({
 
 /** Owner-facing default sender name: the studio's name. */
 export function defaultFromName(tenant: TenantDoc | null) {
-  return tenant?.name || "YouArePilates";
+  return tenant?.name || "LIBRE";
 }
 
 export function escapeHtml(value: string): string {
@@ -256,7 +256,7 @@ interface EmailLayoutParams {
   body: string;
   cta?: { label: string; url: string };
   footerNote?: string;
-  /** Last footer line; defaults to "Enviado por <studio> con YouArePilates." */
+  /** Last footer line; defaults to "Enviado por <studio> con LIBRE." */
   signature?: string;
 }
 
@@ -281,7 +281,7 @@ export function emailLayout({ studioName, title, body, cta, footerNote, signatur
         </td></tr>
         <tr><td style="padding:16px 4px 0;font-size:12px;line-height:1.5;color:#8A8D96">${
           footerNote ? `${escapeHtml(footerNote)}<br>` : ""
-        }${escapeHtml(signature ?? `Enviado por ${studioName} con YouArePilates.`)}</td></tr>
+        }${escapeHtml(signature ?? `Enviado por ${studioName} con LIBRE.`)}</td></tr>
       </table>
     </td></tr>
   </table>

@@ -22,7 +22,7 @@ export default function LegalPage() {
     <div className="flex max-w-[860px] flex-col gap-[18px]">
       <PageHeader
         title="Aviso de privacidad y términos"
-        description="Tus alumnos los ven en la app. Si no publicas los tuyos, se muestra la plantilla de YouArePilates con el nombre de tu estudio."
+        description="Tus alumnos los ven en la app. Si no publicas los tuyos, se muestra la plantilla de LIBRE con el nombre de tu estudio."
       />
 
       <div className="flex gap-2.5 rounded-2xl bg-[#FEF7E6] px-4 py-3.5 text-[13px] leading-normal text-amber-900">

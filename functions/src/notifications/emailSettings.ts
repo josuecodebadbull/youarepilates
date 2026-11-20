@@ -107,7 +107,7 @@ export const saveEmailSettings = onCall<SaveEmailSettingsInput>(
       await transport.sendMail({
         from: { name: fromName, address: gmailUser },
         to: gmailUser,
-        subject: "Tu correo quedó conectado a YouArePilates",
+        subject: "Tu correo quedó conectado a LIBRE",
         html: emailLayout({
           studioName: tenant.name,
           title: "¡Listo! Tu correo está conectado",

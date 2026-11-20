@@ -347,7 +347,7 @@ function ConnectForm({
             >
               Contraseñas de aplicación <ExternalLink className="h-3 w-3" strokeWidth={2} />
             </a>
-            , escribe un nombre como “YouArePilates” y dale a <strong>Crear</strong>.
+            , escribe un nombre como “LIBRE” y dale a <strong>Crear</strong>.
           </span>
         </li>
         <li className="flex gap-2.5">

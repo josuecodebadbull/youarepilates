@@ -17,7 +17,7 @@ import { addDays, billingState, isDayKey, todayKey } from "./billingRules";
 import { PLANS, isPlanId, tenantPlan, type PlanId } from "./plans";
 
 /**
- * The studio's subscription to YouArePilates, paid by bank transfer:
+ * The studio's subscription to LIBRE, paid by bank transfer:
  *   1. The owner transfers and uploads the receipt from Admin → Suscripción (a `pending` payment).
  *   2. The platform team reviews it in /superadmin/pagos: approving extends `paidUntil` and
  *      reactivates the studio; rejecting tells the owner why.

@@ -25,13 +25,13 @@ export function requireRole<T>(request: CallableRequest<T>, ...roles: UserRole[]
   return claims;
 }
 
-/** Platform-wide operations: only the YouArePilates team (role `superadmin`). */
+/** Platform-wide operations: only the LIBRE team (role `superadmin`). */
 export function requireSuperAdmin<T>(request: CallableRequest<T>): string {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
   }
   if (request.auth.token.role !== "superadmin") {
-    throw new HttpsError("permission-denied", "Solo el equipo de YouArePilates puede hacer esto.");
+    throw new HttpsError("permission-denied", "Solo el equipo de LIBRE puede hacer esto.");
   }
   return request.auth.uid;
 }

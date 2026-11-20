@@ -3,7 +3,7 @@ import { defineSecret } from "firebase-functions/params";
 /**
  * Wellhub (ex-Gympass) partner integration — platform-level settings.
  *
- * YouArePilates is the integrator (the "CMS"): Wellhub issues ONE token for the
+ * LIBRE is the integrator (the "CMS"): Wellhub issues ONE token for the
  * platform that covers both its Booking API and Access Control API, and each studio is
  * identified by its own Wellhub gym id (stored per tenant in tenants/{t}/integrations/wellhub).
  *

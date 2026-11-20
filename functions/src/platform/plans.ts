@@ -16,7 +16,7 @@ export type PlanFeature =
   | "notifications"
   /** Emails sent from the studio's own Gmail. */
   | "studioEmail"
-  /** No "Hecho con YouArePilates" in the student app. */
+  /** No "Hecho con LIBRE" in the student app. */
   | "noBadge"
   /** Wellhub / TotalPass: their members book the studio's classes from those apps. */
   | "aggregators";

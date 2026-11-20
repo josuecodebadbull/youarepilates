@@ -8,7 +8,7 @@ import type { AuthClaims, SubscriptionStatus, TenantDoc, UserDoc } from "../lib/
 import { PLANS, tenantPlan } from "./plans";
 
 /**
- * Platform panel (/superadmin) for the YouArePilates team: cross-studio numbers and
+ * Platform panel (/superadmin) for the LIBRE team: cross-studio numbers and
  * studio management. Everything goes through these callables (Admin SDK) — the client
  * never queries across tenants, and the audit log is server-only.
  *

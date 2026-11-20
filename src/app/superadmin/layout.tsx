@@ -8,7 +8,7 @@ import { SuperShell } from "@/components/superadmin/SuperShell";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Plataforma · YouArePilates",
+  title: "Plataforma · LIBRE",
   robots: { index: false, follow: false },
 };
 

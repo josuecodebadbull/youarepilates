@@ -15,7 +15,7 @@ export default function SuscripcionPage() {
     <div className="flex max-w-[760px] flex-col">
       <PageHeader
         title="Suscripción"
-        description="Tu plan de YouArePilates: paga por transferencia y sube tu comprobante aquí."
+        description="Tu plan de LIBRE: paga por transferencia y sube tu comprobante aquí."
       />
       {isOwner ? (
         <SubscriptionPanel tenantId={tenantId} tenantName={tenant.name} />

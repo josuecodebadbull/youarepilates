@@ -231,7 +231,7 @@ export default function PlatformTenantPage() {
           <Section title="Equipo" subtitle="Dueños, staff e instructores con acceso al panel">
             <PeopleList people={data.team} showRole />
           </Section>
-          <Section title="Historial" subtitle="Acciones del equipo de YouArePilates en este estudio">
+          <Section title="Historial" subtitle="Acciones del equipo de LIBRE en este estudio">
             <AuditList rows={data.audit} />
           </Section>
         </div>

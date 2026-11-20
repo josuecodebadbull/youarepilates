@@ -13,7 +13,7 @@ import { syncScheduleToWellhub } from "./sync";
 /**
  * Admin → Configuración → Wellhub. The owner links the studio with its Wellhub gym id.
  * Sandbox/production can only be chosen by the platform team (superadmin entering the
- * studio): they depend on credentials Wellhub issues to YouArePilates, not to the studio.
+ * studio): they depend on credentials Wellhub issues to LIBRE, not to the studio.
  */
 
 const CALL_OPTIONS = { secrets: WELLHUB_SECRETS, timeoutSeconds: 120 } as const;

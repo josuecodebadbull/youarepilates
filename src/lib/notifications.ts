@@ -193,7 +193,7 @@ export const STAFF_KINDS = {
     plural: "",
   },
   subscription: {
-    label: "Tu suscripción a YouArePilates",
+    label: "Tu suscripción a LIBRE",
     group: "Sistema",
     icon: CreditCard,
     priority: "critica",

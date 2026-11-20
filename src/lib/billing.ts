@@ -21,7 +21,7 @@ import type {
 export * from "@/lib/billingRules";
 
 /**
- * The studio's subscription to YouArePilates (paid by transfer + receipt). Clients only
+ * The studio's subscription to LIBRE (paid by transfer + receipt). Clients only
  * read; payments, reviews and plans are written by functions/src/platform/billing.ts.
  */
 

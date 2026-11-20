@@ -71,7 +71,7 @@ const PLAN_HINTS: Record<PlanId, string> = {
   founder: "Todo incluido por $100 al mes, precio congelado. Si no paga recibe recordatorios, pero nunca se suspende.",
   free: "Reservas y app de alumnas con hasta 25 alumnas y 1 sede. Sin recompensas, avisos al celular ni correos.",
   pro: "Todo lo esencial más recompensas, avisos y correos. Hasta 150 alumnas y 1 sede.",
-  premium: "Todo incluido: alumnas y sedes ilimitadas, y la app sin la marca YouArePilates.",
+  premium: "Todo incluido: alumnas y sedes ilimitadas, y la app sin la marca LIBRE.",
 };
 
 /** What the sheets need to know about the studio they act on. */
@@ -610,7 +610,7 @@ export function TenantBillingSection({ tenantId, name }: { tenantId: string; nam
   const target: BillingTarget = { id: tenantId, name, billing };
 
   return (
-    <Section title="Suscripción" subtitle="Lo que este estudio paga a YouArePilates">
+    <Section title="Suscripción" subtitle="Lo que este estudio paga a LIBRE">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div>
           <p className="text-xs text-ink-faint">

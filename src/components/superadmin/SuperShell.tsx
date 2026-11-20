@@ -5,7 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { signOut } from "firebase/auth";
-import { Building2, CalendarCheck, LayoutGrid, LogOut, Scale, ShieldCheck, Wallet, type LucideIcon } from "lucide-react";
+import { Building2, CalendarCheck, LayoutGrid, LogOut, Scale, Wallet, type LucideIcon } from "lucide-react";
+
+import { LibreMark, LibreWordmark } from "@/components/brand/LibreLogo";
 
 import { auth, db } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -74,12 +76,8 @@ function SuperFrame({ userName, children }: { userName: string; children: ReactN
           <header className="sticky top-0 z-30 border-b border-ink/[0.08] bg-white/95 backdrop-blur-md">
             <div className="mx-auto flex h-[60px] max-w-[1280px] items-center gap-3 px-4 md:px-7 lg:px-10">
               <Link href="/superadmin" className="flex shrink-0 items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink text-white">
-                  <ShieldCheck className="h-[18px] w-[18px]" strokeWidth={2} />
-                </span>
-                <span className="hidden font-display text-lg font-semibold leading-none text-ink sm:inline">
-                  YouArePilates
-                </span>
+                <LibreMark size={32} />
+                <LibreWordmark height={17} off="transparent" className="hidden sm:block" />
                 <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
                   Plataforma
                 </span>
