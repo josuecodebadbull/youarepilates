@@ -288,7 +288,7 @@ export function RecordPaymentSheet({ tenant, onClose }: { tenant: BillingTarget;
         <fieldset className="flex flex-col gap-1.5">
           <legend className="pb-1.5 text-[13px] font-semibold text-ink">Forma de pago</legend>
           <div className="flex flex-wrap gap-2">
-            {(Object.keys(PLATFORM_METHOD_LABELS) as PlatformPaymentMethod[]).map((key) => (
+            {(Object.keys(PLATFORM_METHOD_LABELS) as PlatformPaymentMethod[]).filter((key) => key !== "mercadopago").map((key) => (
               <button key={key} type="button" onClick={() => setMethod(key)} className={chipClass(method === key)}>
                 {PLATFORM_METHOD_LABELS[key]}
               </button>

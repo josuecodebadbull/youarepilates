@@ -75,7 +75,7 @@ function parsePaidUntil(value: unknown): string {
  * Applies an accepted payment inside a transaction: the studio is covered until
  * `paidUntil` and, if that's today or later, back to "activo". Reads must come first.
  */
-async function applyPayment(tx: Transaction, tenantId: string, paidUntil: string, by: string) {
+export async function applyPayment(tx: Transaction, tenantId: string, paidUntil: string, by: string) {
   const tenantRef = adminDb.collection("tenants").doc(tenantId);
   const tenantSnap = await tx.get(tenantRef);
   if (!tenantSnap.exists) throw new HttpsError("not-found", "El estudio no existe.");
@@ -335,12 +335,14 @@ export const billingTick = onSchedule(
     const waitingReview = new Set(pending.docs.map((d) => d.get("tenantId") as string));
 
     for (const doc of billings.docs) {
-      const { paidUntil, plan } = doc.data() as TenantBillingDoc;
+      const { paidUntil, plan, mp } = doc.data() as TenantBillingDoc;
       // Gratis and Fundadora don't pay a fee: never reminded, never flagged.
       if (!paidUntil || (plan && !PLANS[plan].billed)) continue;
       const tenantId = doc.id;
+      // Card subscription active: Mercado Pago charges on its own, no "transfer" reminder.
+      const autoCharge = mp?.status === "authorized";
       try {
-        if (paidUntil === addDays(today, REMINDER_DAYS)) {
+        if (!autoCharge && paidUntil === addDays(today, REMINDER_DAYS)) {
           await notify({
             tenantId,
             kind: "subscription",

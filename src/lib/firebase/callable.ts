@@ -40,6 +40,8 @@ const LABELS: Record<string, string> = {
   getTenantDetail: "Cargando el estudio",
   setTenantStatus: "Guardando estado",
   submitSubscriptionPayment: "Enviando tu comprobante",
+  startCardSubscription: "Abriendo Mercado Pago",
+  cancelCardSubscription: "Cancelando el cobro con tarjeta",
   reviewSubscriptionPayment: "Guardando la revisión",
   recordSubscriptionPayment: "Registrando el pago",
   saveTenantBilling: "Guardando el plan",

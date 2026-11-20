@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, CircleAlert, CircleCheck, Clock, Copy, Upload, X, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Clock, Copy, CreditCard, Upload, X, type LucideIcon } from "lucide-react";
 
 import {
   BILLING_STATE_LABELS,
   PAYMENT_STATUS_LABELS,
+  cancelCardSubscription,
+  startCardSubscription,
   PLATFORM_METHOD_LABELS,
   billingState,
   describeBillingState,
@@ -21,7 +23,8 @@ import {
 import { formatMoney } from "@/lib/admin/data";
 import { groupDigits, whatsappLink } from "@/lib/payments";
 import { FEATURE_LABELS, PLANS, type PlanDef, type PlanId } from "@/lib/plans";
-import type { PlatformPaymentStatus } from "@/lib/types/firestore";
+import type { PlatformPaymentStatus, TenantBillingDoc } from "@/lib/types/firestore";
+import { auth } from "@/lib/firebase/client";
 import { ReceiptLink } from "@/components/ui/ReceiptLink";
 import { sheetInputClass } from "@/components/ui/FormField";
 import { Stepper, cardClass, fieldLabelClass } from "@/components/admin/ui";
@@ -77,6 +80,8 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
   const planId = billing?.plan ?? null;
   const planDef = planId ? PLANS[planId] : null;
   const billed = !planDef || planDef.billed;
+  // Card charge active: Mercado Pago pays every month, so the transfer steps go away.
+  const autoCharge = billing?.mp?.status === "authorized";
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,7 +126,13 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
         )}
       </section>
 
-      {billed && (
+      {billed && price > 0 && <CardPayment billing={billing} price={price} />}
+
+      {billed && price > 0 && !autoCharge && (
+        <p className="px-1 pt-1 text-[13px] font-semibold text-ink-soft">¿Prefieres pagar por transferencia?</p>
+      )}
+
+      {billed && !autoCharge && (
         <section className={`${cardClass} flex flex-col gap-3 p-5`}>
           <div>
             <h2 className="text-[15px] font-bold text-ink">1. Transfiere tu mensualidad</h2>
@@ -151,7 +162,7 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
         </section>
       )}
 
-      {billed && <UploadForm tenantId={tenantId} monthlyPrice={price} />}
+      {billed && !autoCharge && <UploadForm tenantId={tenantId} monthlyPrice={price} />}
 
       {planId !== "founder" && (
         <PlansComparison current={planId} tenantName={tenantName} whatsapp={settings?.whatsapp ?? ""} />
@@ -172,6 +183,133 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * Monthly charge to a card through Mercado Pago: start it (goes to Mercado Pago's
+ * checkout), see it active, or cancel it. The webhook keeps `billing.mp` up to date.
+ */
+function CardPayment({ billing, price }: { billing: TenantBillingDoc | null; price: number }) {
+  const mp = billing?.mp ?? null;
+  const [email, setEmail] = useState(mp?.payerEmail ?? auth.currentUser?.email ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [returned, setReturned] = useState(false);
+
+  useEffect(() => {
+    setReturned(new URLSearchParams(window.location.search).get("mp") === "retorno");
+  }, []);
+
+  async function start(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      window.location.href = await startCardSubscription(email.trim());
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "No se pudo abrir Mercado Pago. Intenta de nuevo.");
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!window.confirm("¿Cancelar el cobro automático con tarjeta? Lo que ya pagaste sigue vigente.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelCardSubscription();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "No se pudo cancelar. Intenta de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (mp?.status === "authorized") {
+    return (
+      <section className={`${cardClass} flex flex-col gap-3 p-5`}>
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <CreditCard className="h-5 w-5" strokeWidth={2} />
+          </span>
+          <div>
+            <h2 className="text-[15px] font-bold text-ink">Cobro automático con tarjeta activo</h2>
+            <p className="mt-0.5 text-[13px] text-ink-soft">
+              Mercado Pago cobra {formatMoney(mp.amount || price)} cada mes a tu tarjeta
+              {mp.payerEmail ? ` (cuenta ${mp.payerEmail})` : ""}. Ya no necesitas subir comprobantes.
+            </p>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm font-medium text-[#B42318]">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void cancel()}
+          disabled={busy}
+          className="self-start text-[13px] font-semibold text-ink-soft underline underline-offset-2 hover:text-ink disabled:opacity-50"
+        >
+          Cancelar cobro con tarjeta
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <form onSubmit={start} className={`${cardClass} flex flex-col gap-4 p-5`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+          <CreditCard className="h-5 w-5" strokeWidth={2} />
+        </span>
+        <div>
+          <h2 className="text-[15px] font-bold text-ink">Paga con tarjeta</h2>
+          <p className="mt-0.5 text-[13px] text-ink-soft">
+            {formatMoney(price)} al mes, cobrados solos con Mercado Pago (crédito o débito). Sin comprobantes y lo
+            cancelas cuando quieras.
+          </p>
+        </div>
+      </div>
+      {returned && mp?.status !== "authorized" && (
+        <p role="status" className="flex items-start gap-2 rounded-2xl bg-[#FEF3E2] px-4 py-3 text-sm text-[#93540B]">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
+          <span>
+            Estamos confirmando tu pago con Mercado Pago. Esta página se actualiza sola en cuanto llegue; puede tardar
+            un par de minutos.
+          </span>
+        </p>
+      )}
+      {mp?.status === "paused" && (
+        <p className="text-sm text-[#93540B]">Tu cobro con tarjeta está pausado. Actívalo de nuevo para seguir.</p>
+      )}
+      <label className={fieldLabelClass}>
+        Correo de tu cuenta de Mercado Pago
+        <input
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="tu@correo.com"
+          className={sheetInputClass}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-[#B42318]">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy}
+        className="flex h-[50px] items-center justify-center gap-2 rounded-[14px] bg-[#009EE3] text-[15px] font-semibold text-white hover:bg-[#0089C6] disabled:opacity-50"
+      >
+        <CreditCard className="h-[18px] w-[18px]" strokeWidth={2} />
+        {busy ? "Abriendo Mercado Pago…" : "Pagar con tarjeta"}
+      </button>
+    </form>
   );
 }
 

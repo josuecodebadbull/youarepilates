@@ -25,6 +25,11 @@ export {
   saveTenantBilling,
   submitSubscriptionPayment,
 } from "./platform/billing";
+export {
+  cancelCardSubscription,
+  mercadopagoSubscriptionWebhook,
+  startCardSubscription,
+} from "./platform/mpSubscriptions";
 export { updatePaymentMethod } from "./sales/editSale";
 export { disconnectEmail, saveEmailSettings, sendTestEmail } from "./notifications/emailSettings";
 export {

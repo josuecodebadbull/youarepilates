@@ -552,10 +552,19 @@ export interface TenantBillingDoc {
   paidUntil: string | null;
   updatedAt: Timestamp;
   updatedBy: string | null;
+  /** Monthly card subscription in Mercado Pago. */
+  mp?: {
+    preapprovalId: string;
+    /** pending | authorized | paused | cancelled */
+    status: string;
+    amount: number;
+    payerEmail: string;
+    updatedAt: Timestamp;
+  } | null;
 }
 
 export type PlatformPaymentStatus = "pending" | "approved" | "rejected";
-export type PlatformPaymentMethod = "transfer" | "cash" | "other";
+export type PlatformPaymentMethod = "transfer" | "cash" | "other" | "mercadopago";
 
 /** platformPayments/{id} */
 export interface PlatformPaymentDoc {

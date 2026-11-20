@@ -44,6 +44,7 @@ export const PLATFORM_METHOD_LABELS: Record<PlatformPaymentMethod, string> = {
   transfer: "Transferencia",
   cash: "Efectivo",
   other: "Otro",
+  mercadopago: "Tarjeta (Mercado Pago)",
 };
 
 /** Day key (YYYY-MM-DD) → "2 de noviembre de 2026". */
@@ -214,6 +215,20 @@ export async function submitSubscriptionPayment(params: {
   const receiptPath = `tenants/${tenantId}/platformReceipts/${Date.now()}.${extension}`;
   await uploadBytes(ref(storage, receiptPath), blob, { contentType });
   await httpsCallable(functions, "submitSubscriptionPayment")({ receiptPath, amount, months, note });
+}
+
+/** Owner: creates the monthly card charge in Mercado Pago and returns its checkout link. */
+export async function startCardSubscription(payerEmail: string) {
+  const result = await httpsCallable<{ payerEmail: string }, { url: string }>(
+    functions,
+    "startCardSubscription",
+  )({ payerEmail });
+  return result.data.url;
+}
+
+/** Owner: stops the monthly card charge. */
+export async function cancelCardSubscription() {
+  await httpsCallable(functions, "cancelCardSubscription")({});
 }
 
 export async function approveSubscriptionPayment(paymentId: string, paidUntil: string, amount: number) {
