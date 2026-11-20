@@ -177,7 +177,10 @@ export const cancelCardSubscription = onCall(OPTIONS, async (request) => {
     await mp("PUT", `/preapproval/${encodeURIComponent(id)}`, { status: "cancelled" });
   } catch (err) {
     if (err instanceof HttpsError) throw err;
-    throw new HttpsError("unavailable", "Mercado Pago no respondió. Intenta de nuevo en unos minutos.");
+    // 404: it lives in another Mercado Pago account (e.g. a test one) — nothing left to charge there.
+    if (!(err instanceof MpApiError && err.status === 404)) {
+      throw new HttpsError("unavailable", "Mercado Pago no respondió. Intenta de nuevo en unos minutos.");
+    }
   }
   await billingRef(tenantId).set({ mp: { status: "cancelled", updatedAt: Timestamp.now() } }, { merge: true });
   await audit(request.auth!.uid, "mp_subscription_cancelled", tenantId, { preapprovalId: id });
