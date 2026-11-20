@@ -288,7 +288,7 @@ export const saveTenantBilling = onCall<{
   if (plan !== undefined && !isPlanId(plan)) {
     throw new HttpsError("invalid-argument", "Plan no válido.");
   }
-  // Plans without a monthly fee (Gratis, Fundadora) have no due date: never reminded or flagged.
+  // Plans without a monthly fee (Gratis) have no due date: never reminded or flagged.
   const paidUntil = plan && !PLANS[plan].billed ? null : request.data.paidUntil ? parsePaidUntil(request.data.paidUntil) : null;
   const tenantRef = adminDb.collection("tenants").doc(tenantId);
   const tenantSnap = await tenantRef.get();
@@ -336,7 +336,7 @@ export const billingTick = onSchedule(
 
     for (const doc of billings.docs) {
       const { paidUntil, plan, mp } = doc.data() as TenantBillingDoc;
-      // Gratis and Fundadora don't pay a fee: never reminded, never flagged.
+      // Gratis doesn't pay a fee: never reminded, never flagged.
       if (!paidUntil || (plan && !PLANS[plan].billed)) continue;
       const tenantId = doc.id;
       // Card subscription active: Mercado Pago charges on its own, no "transfer" reminder.

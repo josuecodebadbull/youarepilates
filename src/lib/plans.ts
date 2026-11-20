@@ -54,7 +54,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
     billed: true,
   },
   premium: { name: "Premium", price: 1299, students: null, branches: null, features: ALL, billed: true },
-  founder: { name: "Fundadora", price: 0, students: null, branches: null, features: ALL, billed: false },
+  // Founding studios: everything included at a symbolic fee, locked for as long as they stay.
+  founder: { name: "Fundadora", price: 100, students: null, branches: null, features: ALL, billed: true },
 };
 
 export const PLAN_IDS = Object.keys(PLANS) as PlanId[];

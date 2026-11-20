@@ -31,7 +31,7 @@ import { PLANS, PLAN_IDS, type PlanId } from "@/lib/plans";
 import type { PlatformBillingSettingsDoc, PlatformPaymentMethod, TenantBillingDoc } from "@/lib/types/firestore";
 
 const PLAN_HINTS: Record<PlanId, string> = {
-  founder: "Todo incluido, sin costo y para siempre. Nunca recibe recordatorios de pago ni se marca como pendiente.",
+  founder: "Todo incluido por $100 al mes, precio congelado mientras siga activo. Recibe recordatorios como cualquier plan de pago.",
   free: "Reservas y app de alumnas con hasta 25 alumnas y 1 sede. Sin recompensas, avisos al celular ni correos.",
   pro: "Todo lo esencial más recompensas, avisos y correos. Hasta 150 alumnas y 1 sede.",
   premium: "Todo incluido: alumnas y sedes ilimitadas, y la app sin la marca YouArePilates.",

@@ -75,10 +75,11 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
 
   const { state, days } = billingState(billing?.paidUntil, todayKey());
   const pending = payments.filter((p) => p.status === "pending");
-  const price = billing?.monthlyPrice ?? 0;
-  // Gratis and Fundadora pay no fee: no due date, no transfer steps.
+  // Gratis pays no fee: no due date, no transfer steps.
   const planId = billing?.plan ?? null;
   const planDef = planId ? PLANS[planId] : null;
+  // The studio's own price (set by the platform team); else the plan's list price.
+  const price = billing?.monthlyPrice || planDef?.price || 0;
   const billed = !planDef || planDef.billed;
   // Card charge active: Mercado Pago pays every month, so the transfer steps go away.
   const autoCharge = billing?.mp?.status === "authorized";
@@ -98,8 +99,8 @@ export function SubscriptionPanel({ tenantId, tenantName }: { tenantId: string; 
         </div>
         {planId === "founder" && (
           <p className="text-sm text-ink-soft">
-            Eres estudio fundador: tienes todas las funciones incluidas, sin costo y para siempre. ¡Gracias por creer en
-            YouArePilates desde el inicio! 💜
+            Eres estudio fundador: tienes todas las funciones incluidas por {formatMoney(price)} al mes, y ese precio se
+            queda congelado mientras sigas con nosotros. ¡Gracias por creer en LIBRE desde el inicio! 💜
           </p>
         )}
         {billed && (
