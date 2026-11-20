@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, ExternalLink, LogIn, Search, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ExternalLink, LogIn, Search, ShieldAlert, Trash2 } from "lucide-react";
 
 import { ColumnChart, StatTile } from "@/components/admin/finance/Charts";
 import { SheetFooter, cardClass, fieldLabelClass, textareaClass } from "@/components/admin/ui";
@@ -19,6 +19,7 @@ import {
   countTick,
   dayLabel,
   delta,
+  deleteTenant,
   enterTenant,
   formatAgo,
   formatCount,
@@ -40,6 +41,7 @@ export default function PlatformTenantPage() {
   const toast = useToast();
   const { data, error, loading, reload } = useTenantDetail(tenantId);
   const [editingStatus, setEditingStatus] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [entering, setEntering] = useState(false);
 
   async function handleEnter() {
@@ -112,6 +114,12 @@ export default function PlatformTenantPage() {
             className="flex h-10 items-center gap-2 rounded-xl border border-ink/[0.14] bg-white px-3.5 text-sm font-semibold text-ink hover:bg-[#F7F6F3]"
           >
             <ShieldAlert className="h-4 w-4" strokeWidth={2} /> Cambiar estado
+          </button>
+          <button
+            onClick={() => setDeleting(true)}
+            className="flex h-10 items-center gap-2 rounded-xl border border-[#F4C7C3] bg-white px-3.5 text-sm font-semibold text-[#B42318] hover:bg-[#FDECEA]"
+          >
+            <Trash2 className="h-4 w-4" strokeWidth={2} /> Eliminar
           </button>
           <button
             onClick={() => void handleEnter()}
@@ -241,6 +249,16 @@ export default function PlatformTenantPage() {
           }}
         />
       )}
+      {deleting && (
+        <DeleteTenantSheet
+          tenant={tenant}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => {
+            toast(`${tenant.name} eliminado`);
+            router.push("/superadmin/estudios");
+          }}
+        />
+      )}
       {loading && <span className="sr-only">Actualizando…</span>}
     </>
   );
@@ -351,6 +369,87 @@ function StudentsSection({ students }: { students: PlatformPerson[] }) {
         </div>
       )}
     </Section>
+  );
+}
+
+/** Deletes the studio for good. The name has to be typed, so it can't happen by accident. */
+function DeleteTenantSheet({
+  tenant,
+  onClose,
+  onDeleted,
+}: {
+  tenant: TenantDetail["tenant"];
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const matches = typed.trim().replace(/\s+/g, " ").toLowerCase() === tenant.name.trim().replace(/\s+/g, " ").toLowerCase();
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!matches) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteTenant(tenant.id, typed);
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Eliminar estudio"
+      subtitle={tenant.name}
+      onClose={onClose}
+      footer={
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 flex-1 rounded-xl border border-ink/[0.14] bg-white text-sm font-semibold text-ink hover:bg-[#F7F6F3]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            form="delete-tenant"
+            disabled={!matches || saving}
+            className="h-11 flex-1 rounded-xl bg-[#B42318] text-sm font-semibold text-white hover:bg-[#912018] disabled:opacity-40"
+          >
+            {saving ? "Eliminando…" : "Eliminar para siempre"}
+          </button>
+        </div>
+      }
+    >
+      <form id="delete-tenant" onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <div className="rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm text-[#B42318]">
+          <p className="font-semibold">Esto no se puede deshacer.</p>
+          <p className="mt-1">
+            Se borran sus clases, reservas, paquetes, ventas, archivos, pagos de suscripción, conexiones con
+            Wellhub/TotalPass y las cuentas de su dueña, staff y alumnas. Si paga con tarjeta, se cancela el cobro.
+          </p>
+        </div>
+        <label className={fieldLabelClass}>
+          Escribe <strong className="text-ink">{tenant.name}</strong> para confirmar
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            className="h-11 w-full rounded-xl border border-ink/[0.14] bg-white px-3 text-[15px] text-ink outline-none focus:border-ink"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-sm font-medium text-[#B42318]">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }
 

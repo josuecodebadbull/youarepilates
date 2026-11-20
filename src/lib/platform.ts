@@ -163,6 +163,20 @@ export function useTenantDetail(tenantId: string) {
   return useCallable<TenantDetail>("getTenantDetail", { tenantId }, Boolean(tenantId));
 }
 
+/** Deletes a studio with everything in it (data, files, accounts). `confirmName` must match its name. */
+export async function deleteTenant(tenantId: string, confirmName: string) {
+  await httpsCallable(functions, "deleteTenant", { timeout: 540_000 })({ tenantId, confirmName });
+}
+
+export async function deleteDemoRequest(requestId: string) {
+  await httpsCallable(functions, "deleteDemoRequest")({ requestId });
+}
+
+/** Removes a subscription payment record (doesn't move "pagado hasta"). */
+export async function deletePlatformPayment(paymentId: string) {
+  await httpsCallable(functions, "deletePlatformPayment")({ paymentId });
+}
+
 export async function setTenantStatus(tenantId: string, status: SubscriptionStatus, note: string) {
   await httpsCallable(functions, "setTenantStatus")({ tenantId, status, note });
 }

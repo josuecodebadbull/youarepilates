@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Trash2 } from "lucide-react";
 
 import { Modal } from "@/components/ui/Modal";
 import { ReceiptLink } from "@/components/ui/ReceiptLink";
@@ -10,6 +11,7 @@ import { BillingStateBadge, PaymentStatusBadge } from "@/components/admin/Subscr
 import { SheetFooter, Stepper, fieldLabelClass, textareaClass } from "@/components/admin/ui";
 import { Section } from "@/components/superadmin/parts";
 import { formatMoney } from "@/lib/admin/data";
+import { deletePlatformPayment } from "@/lib/platform";
 import {
   PLATFORM_METHOD_LABELS,
   approveSubscriptionPayment,
@@ -29,6 +31,41 @@ import {
 import { EMPTY_PAYMENT_INFO } from "@/lib/payments";
 import { PLANS, PLAN_IDS, type PlanId } from "@/lib/plans";
 import type { PlatformBillingSettingsDoc, PlatformPaymentMethod, TenantBillingDoc } from "@/lib/types/firestore";
+
+/** Removes a payment record (e.g. a test one). "Pagado hasta" stays as it is. */
+export function DeletePaymentButton({ payment }: { payment: { id: string; amount: number; tenantName: string } }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function handleClick() {
+    if (
+      !window.confirm(
+        `¿Eliminar el pago de ${formatMoney(payment.amount)} de ${payment.tenantName}? Se borra del historial y de los ingresos. La fecha de "pagado hasta" no cambia; corrígela a mano si hace falta.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await deletePlatformPayment(payment.id);
+      toast("Pago eliminado");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "No se pudo eliminar");
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void handleClick()}
+      disabled={busy}
+      aria-label="Eliminar pago"
+      title="Eliminar pago"
+      className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-faint hover:bg-[#FDECEA] hover:text-[#B42318] disabled:opacity-50"
+    >
+      <Trash2 className="h-4 w-4" strokeWidth={2} />
+    </button>
+  );
+}
 
 const PLAN_HINTS: Record<PlanId, string> = {
   founder: "Todo incluido por $100 al mes, precio congelado. Si no paga recibe recordatorios, pero nunca se suspende.",
@@ -635,6 +672,7 @@ export function TenantBillingSection({ tenantId, name }: { tenantId: string; nam
               ) : (
                 p.receiptPath && <ReceiptLink path={p.receiptPath} />
               )}
+              <DeletePaymentButton payment={p} />
             </li>
           ))}
         </ul>

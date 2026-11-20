@@ -165,6 +165,17 @@ export const startCardSubscription = onCall<{ payerEmail?: string }>(OPTIONS, as
   return { url: preapproval.init_point };
 });
 
+/** Stops a preapproval in Mercado Pago. Never throws (used when deleting a studio). */
+export async function cancelPreapprovalQuietly(preapprovalId: string) {
+  try {
+    await mp("PUT", `/preapproval/${encodeURIComponent(preapprovalId)}`, { status: "cancelled" });
+    return true;
+  } catch (err) {
+    logger.warn("[mp-subscriptions] could not cancel preapproval", { preapprovalId, err: String(err) });
+    return false;
+  }
+}
+
 /** Owner: stop the monthly card charge. What's already paid stays paid. */
 export const cancelCardSubscription = onCall(OPTIONS, async (request) => {
   const claims = requireRole(request, "tenant_owner");

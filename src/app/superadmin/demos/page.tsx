@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { collection, onSnapshot, orderBy, query, type Timestamp } from "firebase/firestore";
-import { Copy, MessageCircle } from "lucide-react";
+import { Copy, MessageCircle, Trash2 } from "lucide-react";
 
 import { db, functions } from "@/lib/firebase/client";
 import { httpsCallable } from "@/lib/firebase/callable";
@@ -12,6 +12,7 @@ import { sheetInputClass } from "@/components/ui/FormField";
 import { PageHead } from "@/components/superadmin/SuperShell";
 import { LoadError, Section } from "@/components/superadmin/parts";
 import { formatAgo } from "@/lib/admin/data";
+import { deleteDemoRequest } from "@/lib/platform";
 
 type DemoStatus = "new" | "contacted" | "approved" | "rejected";
 
@@ -109,6 +110,19 @@ export default function DemoRequestsPage() {
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : "No se pudo actualizar");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove(demo: DemoRequest) {
+    if (!window.confirm(`¿Eliminar la solicitud de ${demo.studioName}? Se borra para siempre (el estudio, si existe, no se toca).`)) return;
+    setBusy(`${demo.id}:delete`);
+    try {
+      await deleteDemoRequest(demo.id);
+      toast("Solicitud eliminada");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "No se pudo eliminar");
     } finally {
       setBusy(null);
     }
@@ -225,6 +239,13 @@ export default function DemoRequestsPage() {
                   )}
                 </div>
               )}
+              <button
+                disabled={busy !== null}
+                onClick={() => void remove(demo)}
+                className="flex items-center gap-1.5 self-start text-xs font-semibold text-[#B42318] hover:underline disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Eliminar solicitud
+              </button>
               {demo.status === "approved" && demo.inviteExpiresAt && !demo.tenantId && (
                 <p className="text-xs text-ink-faint">
                   El enlace vence el{" "}

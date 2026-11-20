@@ -10,6 +10,7 @@ import { ReceiptLink } from "@/components/ui/ReceiptLink";
 import { PageHead } from "@/components/superadmin/SuperShell";
 import {
   BankSettingsSheet,
+  DeletePaymentButton,
   PlanSheet,
   RecordPaymentSheet,
   ReviewPaymentSheet,
@@ -297,10 +298,11 @@ export default function PlatformPaymentsPage() {
                       {shortDate(p)} · {PLATFORM_METHOD_LABELS[p.method]} · {p.months} {p.months === 1 ? "mes" : "meses"}
                       {p.status === "approved" && p.paidUntil ? ` · pagado hasta ${formatDayKey(p.paidUntil, "short")}` : ""}
                       {p.rejectReason ? ` · ${p.rejectReason}` : ""}
-                      {p.source === "platform" ? " · registrado a mano" : ""}
+                      {p.source === "platform" && p.method !== "mercadopago" ? " · registrado a mano" : ""}
                     </p>
                   </div>
                   {p.receiptPath && <ReceiptLink path={p.receiptPath} />}
+                  <DeletePaymentButton payment={p} />
                 </li>
               ))}
             </ul>

@@ -30,6 +30,7 @@ export {
   mercadopagoSubscriptionWebhook,
   startCardSubscription,
 } from "./platform/mpSubscriptions";
+export { deleteDemoRequest, deletePlatformPayment, deleteTenant } from "./platform/deletions";
 export { updatePaymentMethod } from "./sales/editSale";
 export { disconnectEmail, saveEmailSettings, sendTestEmail } from "./notifications/emailSettings";
 export {
