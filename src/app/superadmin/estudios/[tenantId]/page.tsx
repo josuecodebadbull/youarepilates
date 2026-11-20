@@ -30,6 +30,7 @@ import {
   type TenantDetail,
 } from "@/lib/platform";
 import type { SubscriptionStatus } from "@/lib/types/firestore";
+import { PLANS } from "@/lib/plans";
 
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -367,6 +368,8 @@ function StatusSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const suspending = status === "canceled" && tenant.status !== "canceled";
+  // Founders are reminded to pay but never cut off.
+  const noSuspend = tenant.plan ? !PLANS[tenant.plan].suspendable : false;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -397,7 +400,9 @@ function StatusSheet({
       <form id="tenant-status" onSubmit={handleSubmit} className="flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">Estado</legend>
-          {(["active", "past_due", "canceled"] as const).map((key) => (
+          {(["active", "past_due", "canceled"] as const)
+            .filter((key) => key !== "canceled" || !noSuspend || tenant.status === "canceled")
+            .map((key) => (
             <label
               key={key}
               className={`flex cursor-pointer items-start gap-3 rounded-2xl border px-4 py-3 ${
@@ -419,6 +424,11 @@ function StatusSheet({
             </label>
           ))}
         </fieldset>
+        {noSuspend && (
+          <p className="text-xs text-ink-soft">
+            Estudio en plan {PLANS[tenant.plan!].name}: si no paga solo recibe recordatorios, nunca se suspende.
+          </p>
+        )}
         <label className={fieldLabelClass}>
           Nota {status === "active" ? "(opcional)" : "para el estudio"}
           <textarea

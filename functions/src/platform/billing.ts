@@ -354,13 +354,17 @@ export const billingTick = onSchedule(
         }
         if (billingState(paidUntil, today).state !== "overdue" || waitingReview.has(tenantId)) continue;
 
+        // Founders: same reminder, but their studio is never suspended — say so.
+        const safe = plan ? !PLANS[plan].suspendable : false;
         const tenantRef = adminDb.collection("tenants").doc(tenantId);
         const flagged = await adminDb.runTransaction(async (tx) => {
           const snap = await tx.get(tenantRef);
           if (!snap.exists || ((snap.data() as TenantDoc).subscriptionStatus ?? "active") !== "active") return false;
           tx.update(tenantRef, {
             subscriptionStatus: "past_due",
-            statusNote: `Tu suscripción venció el ${longDate(paidUntil)}. Sube tu comprobante en Suscripción.`,
+            statusNote: safe
+              ? `Tu mensualidad venció el ${longDate(paidUntil)}. Tu estudio sigue funcionando normal; págala cuando puedas en Suscripción.`
+              : `Tu suscripción venció el ${longDate(paidUntil)}. Sube tu comprobante en Suscripción.`,
             statusChangedAt: Timestamp.now(),
           });
           return true;
@@ -372,7 +376,9 @@ export const billingTick = onSchedule(
           kind: "subscription",
           key: `subscription:overdue:${paidUntil}`,
           title: "Tu suscripción venció",
-          body: `Venció el ${longDate(paidUntil)}. Sube tu comprobante de pago para evitar la suspensión.`,
+          body: safe
+            ? `Venció el ${longDate(paidUntil)}. Tu estudio sigue funcionando normal; págala cuando puedas desde Suscripción.`
+            : `Venció el ${longDate(paidUntil)}. Sube tu comprobante de pago para evitar la suspensión.`,
           cta: { label: "Pagar suscripción", path: SUBSCRIPTION_PATH },
         });
       } catch (err) {

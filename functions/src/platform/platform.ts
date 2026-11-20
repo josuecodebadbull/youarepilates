@@ -5,6 +5,7 @@ import type { UserRecord } from "firebase-admin/auth";
 import { adminAuth, adminDb, Timestamp } from "../lib/admin";
 import { requireSuperAdmin } from "../lib/authz";
 import type { AuthClaims, SubscriptionStatus, TenantDoc, UserDoc } from "../lib/types";
+import { PLANS, tenantPlan } from "./plans";
 
 /**
  * Platform panel (/superadmin) for the YouArePilates team: cross-studio numbers and
@@ -212,6 +213,7 @@ function tenantRow(id: string, tenant: TenantDoc, stats: TenantStats) {
     logoUrl: tenant.branding?.logoUrl ?? null,
     status: tenant.subscriptionStatus ?? "active",
     statusNote: tenant.statusNote ?? null,
+    plan: tenantPlan(tenant),
     createdAt: tenant.createdAt?.toMillis() ?? null,
     ...numbers,
   };
@@ -389,6 +391,13 @@ export const setTenantStatus = onCall<{ tenantId: string; status: SubscriptionSt
     const snap = await ref.get();
     if (!snap.exists) {
       throw new HttpsError("not-found", "El estudio no existe.");
+    }
+    const plan = tenantPlan(snap.data() as TenantDoc);
+    if (status === "canceled" && plan && !PLANS[plan].suspendable) {
+      throw new HttpsError(
+        "failed-precondition",
+        `Los estudios en plan ${PLANS[plan].name} no se suspenden: solo reciben recordatorios de pago.`,
+      );
     }
     const previous = (snap.data() as TenantDoc).subscriptionStatus ?? "active";
     await ref.update({ subscriptionStatus: status, statusNote: note || null, statusChangedAt: Timestamp.now() });

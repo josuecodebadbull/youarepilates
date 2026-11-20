@@ -32,6 +32,8 @@ export interface PlanDef {
   features: Record<PlanFeature, boolean>;
   /** Pays a monthly fee (the daily billing check and reminders apply). */
   billed: boolean;
+  /** The platform team can suspend it for not paying. Founders are reminded, never cut off. */
+  suspendable: boolean;
 }
 
 const ALL = { rewards: true, notifications: true, studioEmail: true, noBadge: true, aggregators: true };
@@ -44,6 +46,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     branches: 1,
     features: { rewards: false, notifications: false, studioEmail: false, noBadge: false, aggregators: false },
     billed: false,
+    suspendable: true,
   },
   pro: {
     name: "Pro",
@@ -52,10 +55,12 @@ export const PLANS: Record<PlanId, PlanDef> = {
     branches: 1,
     features: { rewards: true, notifications: true, studioEmail: true, noBadge: false, aggregators: false },
     billed: true,
+    suspendable: true,
   },
-  premium: { name: "Premium", price: 1299, students: null, branches: null, features: ALL, billed: true },
+  premium: { name: "Premium", price: 1299, students: null, branches: null, features: ALL, billed: true, suspendable: true },
   // Founding studios: everything included at a symbolic fee, locked for as long as they stay.
-  founder: { name: "Fundadora", price: 100, students: null, branches: null, features: ALL, billed: true },
+  // If they don't pay they get reminders, but the studio is never suspended.
+  founder: { name: "Fundadora", price: 100, students: null, branches: null, features: ALL, billed: true, suspendable: false },
 };
 
 export const PLAN_IDS = Object.keys(PLANS) as PlanId[];

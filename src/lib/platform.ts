@@ -19,6 +19,8 @@ export interface PlatformTenantRow {
   logoUrl: string | null;
   status: SubscriptionStatus;
   statusNote: string | null;
+  /** Absent on rows from before this field existed. */
+  plan?: "founder" | "free" | "pro" | "premium" | null;
   createdAt: number | null;
   students: number;
   demoStudents: number;
