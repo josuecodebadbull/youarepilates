@@ -73,6 +73,16 @@ export class TotalpassClient {
   }
 
   private async raw(method: string, url: string, body?: unknown, token?: string): Promise<{ status: number; text: string }> {
+    const first = await this.once(method, url, body, token);
+    // TotalPass's gateway sometimes answers 502/503/504 for a moment: try once more. Not for
+    // creating an occurrence, where a retry could publish the class twice.
+    const creates = method === "POST" && url.endsWith("/partner/event-occurrence");
+    if (first.status < 502 || first.status > 504 || creates) return first;
+    await new Promise((r) => setTimeout(r, 1500));
+    return this.once(method, url, body, token);
+  }
+
+  private async once(method: string, url: string, body?: unknown, token?: string): Promise<{ status: number; text: string }> {
     const res = await fetch(url, {
       method,
       headers: {
