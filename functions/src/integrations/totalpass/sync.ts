@@ -4,6 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { adminDb, Timestamp } from "../../lib/admin";
 import type { BookingDoc, ClassTypeDoc, InstructorDoc, ScheduleDoc, TotalpassLinkDoc } from "../../lib/types";
 import { cancelExternalBooking } from "../externalBookings";
+import { TotalpassError } from "./client";
 import { TOTALPASS_SECRETS } from "./config";
 import { totalpassSeats, tpDate, tpTime } from "./format";
 import { classLinkRef, clientFor, linkRef, loadLink, recordError, saveTokens, type TotalpassClassLinkDoc } from "./store";
@@ -53,6 +54,13 @@ export async function syncScheduleToTotalpass(
   const client = await clientFor(tenantId, branchId, link);
   const tenantRef = adminDb.collection("tenants").doc(tenantId);
 
+  // TotalPass archives an occurrence once the class happened: past classes are left alone
+  // (attendance or seat changes after the fact would only get "Event not found").
+  if (schedule && schedule.startAt.toMillis() <= Date.now() && current?.startAtMs === schedule.startAt.toMillis()) {
+    if (current.lastError) await ref.set({ lastError: null }, { merge: true });
+    return "skipped";
+  }
+
   try {
     const listable =
       schedule &&
@@ -64,7 +72,9 @@ export async function syncScheduleToTotalpass(
 
     if (current?.occurrenceUuid && (!listable || moved)) {
       // INACTIVE also cancels its TotalPass reservations (TotalPass notifies the members).
-      await client.setOccurrenceStatus(current.occurrenceUuid, "INACTIVE");
+      await client.setOccurrenceStatus(current.occurrenceUuid, "INACTIVE").catch((err) => {
+        if (!isGone(err)) throw err; // already removed on TotalPass's side
+      });
       await ref.set({ occurrenceUuid: null, eventId: null, startAtMs: null, syncedAt: Timestamp.now(), lastError: null });
       // Those TotalPass reservations no longer exist: free their seats here too.
       if (moved && schedule?.status === "scheduled") await releasePartnerBookings(tenantId, scheduleId);
@@ -98,10 +108,19 @@ export async function syncScheduleToTotalpass(
       externalReference: scheduleId,
     };
 
-    const uuid = moved ? null : current?.occurrenceUuid;
+    let uuid = moved ? null : current?.occurrenceUuid;
     if (uuid) {
-      await client.updateOccurrence(uuid, details);
-      await client.updateOccurrenceSlots(uuid, slots);
+      try {
+        await client.updateOccurrence(uuid, details);
+        await client.updateOccurrenceSlots(uuid, slots);
+      } catch (err) {
+        if (!isGone(err)) throw err;
+        // TotalPass no longer has it: publish it again below.
+        logger.warn("[totalpass] occurrence gone, publishing again", { tenantId, scheduleId, uuid });
+        uuid = null;
+      }
+    }
+    if (uuid) {
       await ref.set({ ...emptyLink(current), occurrenceUuid: uuid, eventId: current?.eventId ?? null, startAtMs: schedule!.startAt.toMillis(), syncedAt: Timestamp.now(), lastError: null });
     } else {
       const created = await client.createOccurrence({
@@ -130,6 +149,11 @@ export async function syncScheduleToTotalpass(
   } finally {
     await saveTokens(tenantId, branchId, client).catch(() => undefined);
   }
+}
+
+/** TotalPass answers 404 for an occurrence it already removed or archived. */
+function isGone(err: unknown) {
+  return err instanceof TotalpassError && err.status === 404;
 }
 
 async function releasePartnerBookings(tenantId: string, scheduleId: string) {
