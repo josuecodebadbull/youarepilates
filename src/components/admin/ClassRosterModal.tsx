@@ -738,7 +738,6 @@ function CancelDialog({
   requiredCredits: number;
   onClose: (message?: string) => void;
 }) {
-  const [forceRefund, setForceRefund] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasCredit = booking.passUsedId !== "";
@@ -748,14 +747,18 @@ function CancelDialog({
     setError(null);
     try {
       const cancelBookingSession = httpsCallable<
-        { bookingId: string; forceRefund: boolean },
-        { creditRefunded: boolean }
+        { bookingId: string },
+        { creditRefunded: boolean; passExtendedTo?: number }
       >(functions, "cancelBookingSession");
-      const { data } = await cancelBookingSession({ bookingId: booking.id, forceRefund });
+      const { data } = await cancelBookingSession({ bookingId: booking.id });
       onClose(
         `Reserva de ${studentName} cancelada${
           data.creditRefunded ? " y crédito devuelto" : " sin devolver crédito"
-        }.`,
+        }.${
+          data.passExtendedTo
+            ? ` Su paquete ahora vence el ${new Date(data.passExtendedTo).toLocaleDateString("es-MX", { day: "numeric", month: "long" })}.`
+            : ""
+        }`,
       );
     } catch (err) {
       setError(errorMessage(err));
@@ -767,18 +770,10 @@ function CancelDialog({
     <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm">
       <p className="font-medium text-red-900">¿Cancelar la reserva de {studentName}?</p>
       {hasCredit ? (
-        <label className="mt-2 flex items-start gap-2 text-gray-800">
-          <input
-            type="checkbox"
-            checked={forceRefund}
-            onChange={(e) => setForceRefund(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            Devolver {requiredCredits} {requiredCredits === 1 ? "crédito" : "créditos"}, aunque ya
-            haya pasado la ventana de cancelación
-          </span>
-        </label>
+        <p className="mt-1 text-gray-800">
+          Se {requiredCredits === 1 ? "le devuelve su crédito" : `le devuelven sus ${requiredCredits} créditos`}. Si su
+          paquete ya venció o está por vencer, tendrá 7 días para usarlo.
+        </p>
       ) : (
         <p className="mt-1 text-gray-700">Esta reserva fue de cortesía: no hay crédito que devolver.</p>
       )}

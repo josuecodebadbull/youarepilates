@@ -4,22 +4,27 @@ import { adminDb, Timestamp } from "../lib/admin";
 import { requireRole } from "../lib/authz";
 import type { BookingDoc, ClassTypeDoc, ScheduleDoc, StudentPassDoc, TenantDoc } from "../lib/types";
 import { planWaitlistPromotion } from "../waitlist/promoteWaitlist";
+import { studioRefundUpdate } from "./studioRefund";
 
 interface CancelBookingInput {
   bookingId: string;
-  /** Staff/owner only: refund the credit even when the cancel window has passed. */
-  forceRefund?: boolean;
 }
 
 interface CancelBookingResult {
   status: "canceled" | "canceled_late";
   creditRefunded: boolean;
+  /** New expiry (ms) when the studio's refund had to extend the pass. */
+  passExtendedTo?: number;
 }
 
-/** Flujo B del spec: ventana de cancelación, penalización de crédito tardío, reasignación de waitlist. */
+/**
+ * Flujo B del spec: ventana de cancelación, penalización de crédito tardío, reasignación de
+ * waitlist. The late penalty is only for students: when staff cancels, the credit always
+ * comes back.
+ */
 export const cancelBookingSession = onCall<CancelBookingInput>(async (request) => {
   const claims = requireRole(request, "student", "staff", "tenant_owner");
-  const { bookingId, forceRefund = false } = request.data ?? ({} as CancelBookingInput);
+  const { bookingId } = request.data ?? ({} as CancelBookingInput);
   if (!bookingId) {
     throw new HttpsError("invalid-argument", "bookingId es requerido.");
   }
@@ -30,6 +35,7 @@ export const cancelBookingSession = onCall<CancelBookingInput>(async (request) =
   }
 
   const callerId = request.auth!.uid;
+  const canceledByStaff = claims.role !== "student";
   const tenantRef = adminDb.collection("tenants").doc(tenantId);
   const bookingRef = tenantRef.collection("bookings").doc(bookingId);
 
@@ -68,7 +74,7 @@ export const cancelBookingSession = onCall<CancelBookingInput>(async (request) =
       (schedule.startAt.toMillis() - Timestamp.now().toMillis()) / (1000 * 60 * 60);
     const isOnTime =
       hoursUntilClass >= tenant.settings.cancelWindowHours ||
-      (forceRefund && claims.role !== "student");
+      canceledByStaff;
 
     // ── Remaining reads (Firestore transactions: every read before any write) ──
     const passRef =
@@ -87,12 +93,19 @@ export const cancelBookingSession = onCall<CancelBookingInput>(async (request) =
 
     // ── Writes ──
     let creditRefunded = false;
+    let passExtendedTo: number | undefined;
     if (passSnap?.exists) {
       const pass = passSnap.data() as StudentPassDoc;
-      tx.update(passSnap.ref, {
-        remainingCredits: pass.remainingCredits + creditsToRefund,
-        status: "active",
-      });
+      if (canceledByStaff) {
+        const update = studioRefundUpdate(pass, creditsToRefund, Timestamp.now());
+        tx.update(passSnap.ref, update);
+        passExtendedTo = update.expiresAt?.toMillis();
+      } else {
+        tx.update(passSnap.ref, {
+          remainingCredits: pass.remainingCredits + creditsToRefund,
+          status: "active",
+        });
+      }
       creditRefunded = true;
     }
 
@@ -106,7 +119,7 @@ export const cancelBookingSession = onCall<CancelBookingInput>(async (request) =
       takenSpots: takenSpotsAfterCancel,
     });
 
-    return { status: newStatus, creditRefunded };
+    return { status: newStatus, creditRefunded, ...(passExtendedTo ? { passExtendedTo } : {}) };
   });
 
   return result;

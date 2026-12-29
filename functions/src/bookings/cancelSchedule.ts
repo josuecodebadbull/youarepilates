@@ -7,6 +7,7 @@ import { EMAIL_SECRETS, detailRows, emailLayout, escapeHtml } from "../lib/email
 import { notify } from "../notifications/notify";
 import type { BookingDoc, ClassTypeDoc, ScheduleDoc, StudentPassDoc, UserDoc, WaitlistEntryDoc } from "../lib/types";
 import { spotNoteRef } from "./setSpotReservation";
+import { studioRefundUpdate } from "./studioRefund";
 import { describeClass, greeting, loadTenant, studentAppUrl } from "../notifications/emails";
 
 interface CancelScheduleInput {
@@ -87,10 +88,7 @@ export const cancelSchedule = onCall<CancelScheduleInput>({ secrets: EMAIL_SECRE
     for (const passSnap of passSnaps) {
       if (!passSnap.exists) continue;
       const pass = passSnap.data() as StudentPassDoc;
-      tx.update(passSnap.ref, {
-        remainingCredits: pass.remainingCredits + (refundByPass.get(passSnap.id) ?? 0),
-        status: "active",
-      });
+      tx.update(passSnap.ref, studioRefundUpdate(pass, refundByPass.get(passSnap.id) ?? 0, now));
     }
     for (const bookingDoc of bookingsSnap.docs) {
       tx.update(bookingDoc.ref, { status: "canceled", canceledAt: now, canceledByStudio: true });
