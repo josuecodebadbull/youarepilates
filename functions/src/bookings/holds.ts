@@ -9,6 +9,7 @@ import { notify } from "../notifications/notify";
 import type { BookingDoc, ClassTypeDoc, PurchaseIntentDoc, ScheduleDoc, StudentPassDoc } from "../lib/types";
 import { greeting, loadTenant, loadUser, sendBookingConfirmedEmail, studentAppUrl } from "../notifications/emails";
 import { planWaitlistPromotion } from "../waitlist/promoteWaitlist";
+import { passCoversClass } from "./passValidity";
 
 /**
  * Seat holds ("apartados"): a student without credits picks a class and a package; the
@@ -89,10 +90,9 @@ export const onPurchaseIntentHoldResolved = onDocumentUpdated(
             .where("status", "==", "active")
             .orderBy("expiresAt", "asc"),
         );
-        const pass = passesSnap.docs.find((d) => {
-          const p = d.data() as StudentPassDoc;
-          return p.remainingCredits >= required && p.expiresAt.toMillis() > now.toMillis();
-        });
+        const pass = schedule
+          ? passesSnap.docs.find((d) => passCoversClass(d.data() as StudentPassDoc, required, schedule.startAt, now))
+          : undefined;
         const classStillOn = schedule?.status === "scheduled" && schedule.endAt.toMillis() > now.toMillis();
 
         if (pass && classStillOn) {

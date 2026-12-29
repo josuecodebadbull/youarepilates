@@ -18,6 +18,7 @@ import type {
   WaitlistEntryDoc,
 } from "@/lib/types/firestore";
 import { initials } from "@/lib/admin/data";
+import { expiryCoversClass } from "@/lib/passValidity";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -130,6 +131,7 @@ export function ClassRosterModal({
     );
   }, [tenantId, scheduleId]);
 
+  const classStartMs = schedule.startAt.toMillis();
   useEffect(() => {
     return onSnapshot(
       query(collection(db, "tenants", tenantId, "studentPasses"), where("status", "==", "active")),
@@ -138,14 +140,15 @@ export function ClassRosterModal({
         const now = Date.now();
         snap.docs.forEach((d) => {
           const pass = d.data() as StudentPassDoc;
-          if (pass.expiresAt.toMillis() > now) {
+          // Only credits that are still valid on the day of this class.
+          if (pass.expiresAt.toMillis() > now && expiryCoversClass(pass.expiresAt.toMillis(), classStartMs)) {
             totals[pass.studentId] = (totals[pass.studentId] ?? 0) + pass.remainingCredits;
           }
         });
         setCreditsByStudent(totals);
       },
     );
-  }, [tenantId]);
+  }, [tenantId, classStartMs]);
 
   const [room, setRoom] = useState<RoomDoc | null>(null);
   useEffect(() => {
@@ -705,7 +708,7 @@ function StudentPicker({
                   {student.displayName || student.email}
                 </p>
                 <p className={`text-xs ${credits > 0 ? "text-gray-500" : "text-amber-700"}`}>
-                  {credits} {credits === 1 ? "crédito" : "créditos"} vigentes
+                  {credits} {credits === 1 ? "crédito" : "créditos"} vigentes para esta clase
                 </p>
               </div>
               <Button

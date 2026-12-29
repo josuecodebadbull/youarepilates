@@ -4,6 +4,7 @@ import { adminDb, Timestamp } from "../lib/admin";
 import { requireRole } from "../lib/authz";
 import { EMAIL_TIME_ZONE } from "../lib/email";
 import { HOLD_MAX_MS } from "./holds";
+import { expiryCoversClass, passCoversClass } from "./passValidity";
 import { spotNoteRef } from "./setSpotReservation";
 import type {
   BookingDoc,
@@ -239,10 +240,9 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
         .orderBy("expiresAt", "asc"),
     );
 
-    const validPassDoc = passesSnap.docs.find((doc) => {
-      const pass = doc.data() as StudentPassDoc;
-      return pass.remainingCredits >= classType.requiredCredits && pass.expiresAt.toMillis() > now.toMillis();
-    });
+    const validPassDoc = passesSnap.docs.find((doc) =>
+      passCoversClass(doc.data() as StudentPassDoc, classType.requiredCredits, schedule.startAt, now),
+    );
 
     if (!validPassDoc && !isStaffBooking && payWithPackageId) {
       // ── Hold the seat and start the purchase (reads first, then writes) ──
@@ -270,6 +270,13 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
         throw new HttpsError(
           "failed-precondition",
           `Esta clase cuesta ${classType.requiredCredits} créditos; elige un paquete que los incluya.`,
+        );
+      }
+
+      if (!expiryCoversClass(now.toMillis() + pkg.validityDays * 86_400_000, schedule.startAt.toMillis())) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Ese paquete dura ${pkg.validityDays} días y vencería antes de esta clase. Elige uno con más vigencia o una clase más cercana.`,
         );
       }
 
@@ -321,12 +328,31 @@ export const bookClassSession = onCall<BookClassSessionInput>(async (request) =>
     }
 
     if (!validPassDoc) {
+      // They do have credits, but the package runs out before the class: say so. Passes come
+      // sorted by expiry, so the last match is the one that lasts longest.
+      const expiresTooSoon = passesSnap.docs
+        .map((doc) => doc.data() as StudentPassDoc)
+        .filter((p) => p.remainingCredits >= classType.requiredCredits && p.expiresAt.toMillis() > now.toMillis())
+        .pop();
+      const expiryLabel = expiresTooSoon?.expiresAt
+        .toDate()
+        .toLocaleDateString("es-MX", { timeZone: EMAIL_TIME_ZONE, day: "numeric", month: "long" });
       if (!isStaffBooking) {
-        throw new HttpsError("failed-precondition", "No tienes créditos suficientes o vigentes.", {
-          reason: "no_credits",
-        });
+        throw new HttpsError(
+          "failed-precondition",
+          expiryLabel
+            ? `Tu paquete vence el ${expiryLabel}, antes de esta clase. Elige una clase hasta esa fecha o renueva tu paquete.`
+            : "No tienes créditos suficientes o vigentes.",
+          { reason: "no_credits" },
+        );
       }
-      if (!canOverride) throw overridableError("El alumno no tiene créditos suficientes o vigentes.");
+      if (!canOverride) {
+        throw overridableError(
+          expiryLabel
+            ? `El paquete del alumno vence el ${expiryLabel}, antes de esta clase.`
+            : "El alumno no tiene créditos suficientes o vigentes.",
+        );
+      }
       overridden.push("no_credits");
     }
 

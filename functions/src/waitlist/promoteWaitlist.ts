@@ -6,6 +6,7 @@ import type {
   Transaction,
 } from "firebase-admin/firestore";
 
+import { passCoversClass } from "../bookings/passValidity";
 import { Timestamp } from "../lib/admin";
 import type { BookingDoc, ScheduleDoc, StudentPassDoc, WaitlistEntryDoc } from "../lib/types";
 
@@ -63,10 +64,9 @@ export async function planWaitlistPromotion(
         .where("status", "==", "active")
         .orderBy("expiresAt", "asc"),
     );
-    const validPass = passesSnap.docs.find((doc) => {
-      const pass = doc.data() as StudentPassDoc;
-      return pass.remainingCredits >= requiredCredits && pass.expiresAt.toMillis() > now.toMillis();
-    });
+    const validPass = passesSnap.docs.find((doc) =>
+      passCoversClass(doc.data() as StudentPassDoc, requiredCredits, schedule.startAt, now),
+    );
     candidates.push({ entry: entryDoc, pass: validPass });
     if (validPass) break; // one freed seat → one promotion
   }

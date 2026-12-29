@@ -27,6 +27,7 @@ import type {
 } from "@/lib/types/firestore";
 import { DEFAULT_MIN_BOOKING_HOURS } from "@/lib/types/firestore";
 import { LEVEL_LABELS, requiredValidatedClasses } from "@/lib/classLevel";
+import { expiryCoversClass } from "@/lib/passValidity";
 import { ClassCard } from "@/components/student/ClassCard";
 import { DayPicker } from "@/components/student/DayPicker";
 import { MonthCalendar } from "@/components/student/MonthCalendar";
@@ -343,8 +344,7 @@ export default function ClassExplorerPage() {
     const valid = (myPasses ?? []).filter((p) => p.remainingCredits > 0 && p.expiresAt.toMillis() > now);
     return {
       total: valid.reduce((sum, p) => sum + p.remainingCredits, 0),
-      /** A class is charged from a single pass, so this is what decides if they can book. */
-      best: valid.reduce((max, p) => Math.max(max, p.remainingCredits), 0),
+      valid,
       nextExpiry: valid.map((p) => p.expiresAt.toDate()).sort((a, b) => a.getTime() - b.getTime())[0] ?? null,
     };
   }, [myPasses]);
@@ -518,8 +518,19 @@ export default function ClassExplorerPage() {
           const bookingClosed =
             minBookingHours > 0 && schedule.startAt.toMillis() - Date.now() < minBookingHours * 3_600_000;
           const required = classType?.requiredCredits ?? 1;
-          const canPayWithCredits = credits.best >= required;
-          const holdPackages = packages.filter((p) => p.creditAmount >= required);
+          // A class is charged from a single pass, which must still be valid that day.
+          const classStart = schedule.startAt.toMillis();
+          const enoughCredits = credits.valid.filter((p) => p.remainingCredits >= required);
+          const canPayWithCredits = enoughCredits.some((p) => expiryCoversClass(p.expiresAt.toMillis(), classStart));
+          // They have credits, but every package runs out before this class.
+          const expiresBeforeClass =
+            !canPayWithCredits && enoughCredits.length > 0
+              ? new Date(Math.max(...enoughCredits.map((p) => p.expiresAt.toMillis())))
+              : null;
+          const bigEnoughPackages = packages.filter((p) => p.creditAmount >= required);
+          const holdPackages = bigEnoughPackages.filter((p) =>
+            expiryCoversClass(Date.now() + p.validityDays * 86_400_000, classStart),
+          );
           const chosenPackageId =
             holdPackageId && holdPackages.some((p) => p.id === holdPackageId) ? holdPackageId : holdPackages[0]?.id;
 
@@ -602,6 +613,13 @@ export default function ClassExplorerPage() {
 
                   {!isFull && !canPayWithCredits && (
                     <div className="mt-4 rounded-lg bg-amber-50 p-3">
+                      {expiresBeforeClass && (
+                        <p className="mb-2 text-sm text-amber-900">
+                          Tu paquete vence el{" "}
+                          {expiresBeforeClass.toLocaleDateString("es-MX", { day: "numeric", month: "long" })}, antes de
+                          esta clase. Elige una clase hasta esa fecha o compra otro paquete.
+                        </p>
+                      )}
                       <p className="text-sm font-semibold text-amber-900">
                         Para confirmar tu reserva, selecciona un paquete o una clase
                       </p>
@@ -641,7 +659,9 @@ export default function ClassExplorerPage() {
                         </>
                       ) : (
                         <p className="mt-0.5 text-xs text-amber-800">
-                          El estudio no tiene paquetes a la venta todavía. Pregúntales cómo comprar.
+                          {bigEnoughPackages.length > 0
+                            ? "Ningún paquete a la venta alcanza a cubrir la fecha de esta clase. Elige una clase más cercana."
+                            : "El estudio no tiene paquetes a la venta todavía. Pregúntales cómo comprar."}
                         </p>
                       )}
                     </div>
